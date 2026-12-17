@@ -1,0 +1,1317 @@
+{
+ "GET /api/v2/policy-documents/latest-unsigned": [],
+ "POST /api/v2/bridge/get_all_user_tenancys": {
+  "status": 200,
+  "data": [
+   {
+    "id": "2808108",
+    "tenant_id": "4696752",
+    "stage": "2",
+    "tenant_stage": "2",
+    "initial_payment_on_let_agreed": "0",
+    "paid": 0,
+    "tenant_to_pay_stage_2": "0",
+    "tenant_to_pay_stage_5": "0",
+    "platform_processing_fee": "0.00",
+    "platform_processing_fee_paid_date": null,
+    "contract_id": null,
+    "company_id": "2653",
+    "bedroom": "-1",
+    "address1": "Flat 66",
+    "address2": "Premier House 112 Station Road",
+    "address3": "EDGWARE",
+    "postcode": "HA8 7AF",
+    "property_id": "1538453",
+    "podio_item": null,
+    "needs_guarantor": "0",
+    "guarantor_id": null,
+    "tenancy_has_offer_letter": "0",
+    "landlord_accepted_offer": "0",
+    "start_date": "2026-12-20",
+    "end_date": null,
+    "term": "0",
+    "is_inital_payment_on_let_agreed_to_be_applied": false,
+    "tenant_reference": null,
+    "tenant_has_move_in_monies": null
+   }
+  ]
+ },
+ "GET /api/v2/tenant/:n": {
+  "id": 4696752,
+  "rent": 1800.0,
+  "holdingDeposit": 0.0,
+  "securityDeposit": 2076.0,
+  "stage": 2,
+  "contactDetails": {
+   "title": "Mr",
+   "forename": "Oliver",
+   "middlename": "",
+   "surname": "Ng",
+   "salutation": "Mr Ng",
+   "fullname": "Oliver Ng",
+   "address": {
+    "line1": "16 Tree Road",
+    "line2": "",
+    "line3": "LONDON",
+    "postcode": "E16 3DZ",
+    "country": null,
+    "countryCode": null,
+    "countryCodeAlpha2": null
+   },
+   "phone": ""
+  },
+  "created": "2026-12-17T07:12:52+00:00",
+  "dob": null,
+  "email": "novalextechnologies@gmail.com",
+  "payment": {
+   "reference": "66PH8HA",
+   "moveinMoniesReference": "FLAT66HA/OLIVERNG"
+  },
+  "state": {
+   "status": "CREATED_SIGNUP_REQUEST",
+   "products": []
+  },
+  "accountCreated": true,
+  "referencing": {
+   "required": false,
+   "product": null,
+   "externalId": null,
+   "guarantorProduct": null,
+   "sections": null,
+   "totalConfirmedIncome": null
+  },
+  "isStudent": null,
+  "studentVerificationStatus": null,
+  "needsGuarantor": false,
+  "userId": 7192227,
+  "companyName": null,
+  "relevantPersonDetails": null,
+  "guarantor": null,
+  "allSigned": null,
+  "holdingDepositPayment": null,
+  "depositPayment": null,
+  "moveInMonies": null,
+  "balanceToPay": null
+ },
+ "GET /api/v2/tenant/:n/tenancy": {
+  "holdingDepositExtensionDate": null,
+  "id": 2808108,
+  "startDate": "2026-12-20T00:00:00+00:00",
+  "agentId": 49846,
+  "address": {
+   "line1": "Flat 66",
+   "line2": "Premier House 112 Station Road",
+   "line3": "EDGWARE",
+   "postcode": "HA8 7AF",
+   "country": "England",
+   "countryCode": null,
+   "countryCodeAlpha2": null
+  },
+  "bedroom": -1,
+  "propertyId": 1538453,
+  "tenants": [
+   {
+    "id": 4696752,
+    "name": "Oliver Ng",
+    "email": "novalextechnologies@gmail.com",
+    "electronicDocumentsConsent": null,
+    "rentShare": {
+     "currency": "GBP",
+     "amount": 180000
+    },
+    "overrideDepositBeforeSigning": {
+     "isAvailable": false,
+     "notAvailableReason": "notEligible",
+     "lastModified": null
+    }
+   }
+  ],
+  "referencing": {
+   "refViaGoodlordOptions": "BOTH",
+   "refViaLetAlliance": false,
+   "automaticHDToReferencingEnabled": true
+  },
+  "rentCollection": {
+   "enabled": false,
+   "directDebitEnabled": false,
+   "eligible": false,
+   "eligibilityFailures": [
+    {
+     "reason": "companySettingNotEnabled",
+     "description": "The 'Enable Rent Collection' company setting is disabled for company 2653.",
+     "_meta": {
+      "tenancyId": 2808108,
+      "companyId": 2653
+     }
+    },
+    {
+     "reason": "tenancyIsNotExecuted",
+     "description": "Tenancy is not executed, missing tenancy completed date",
+     "_meta": []
+    }
+   ],
+   "lettingsAccounts": {
+    "lettingsAccountsEligible": false,
+    "lettingsAccountsRequestedAt": null
+   },
+   "requestedAt": null
+  },
+  "rollingEndDate": null,
+  "goodlordReferencingEnabled": true,
+  "companyId": 2653,
+  "energyAccountId": null,
+  "isRenewal": false,
+  "isNewTenancy": false,
+  "primaryLandlordId": 543036,
+  "landlordOptInForLetOnly": null,
+  "canAddTenantFromPrequal": false,
+  "depositary": {
+   "available": false,
+   "reference": null
+  },
+  "tenancyGuide": {
+   "templateId": 14973,
+   "contractId": 9536946,
+   "agentSigningRequired": false,
+   "canRevise": false,
+   "canGenerate": false
+  },
+  "tenancyType": "ASSURED",
+  "monthlyRentalAmount": {
+   "currency": "GBP",
+   "amount": 180000
+  },
+  "annualRentalAmount": {
+   "currency": "GBP",
+   "amount": 2160000
+  },
+  "canTenancyProgress": true,
+  "archived": false,
+  "archivedDetails": null,
+  "rentDetails": {
+   "paymentFrequency": "every-calendar-month",
+   "amount": {
+    "currency": "GBP",
+    "amount": 180000
+   },
+   "week": null,
+   "dayOfWeek": null,
+   "dayOfMonth": "20th"
+  },
+  "tenancyAgreement": {
+   "contractId": 10364,
+   "countersigning": "landlord",
+   "billsPolicy": {
+    "hasBillsManaged": false,
+    "excludeFromUms": null,
+    "billsSettings": []
+   }
+  },
+  "firstRentPayment": {
+   "payment": null,
+   "startDate": "2026-12-20T00:00:00+00:00",
+   "endDate": null,
+   "payOnSign": false
+  },
+  "specialConditions": [],
+  "additionalClauses": [],
+  "customClauses": [],
+  "moveInMoniesPaidExternally": {
+   "isPaidExternally": false,
+   "lastModified": null
+  },
+  "tenancyGuideTemplateId": 14973,
+  "landlordOfferLetterTemplateId": null,
+  "landlordOfferNoticeTemplateId": 1111,
+  "agentConsultantId": 176219,
+  "holdingDepositPaidInPlatform": false,
+  "holdingAmount": null,
+  "standingOrderReference": "66PH8HA",
+  "tenancyStage": 2,
+  "canDownloadTenancyData": false,
+  "rentProtection": {
+   "status": "eligible",
+   "statusReason": null,
+   "eligible": true
+  },
+  "isActivePolicyHeldByLandlord": false,
+  "completedExternally": false,
+  "canConfirm": false,
+  "tenantPiSigningEnabled": false,
+  "petsAllowed": false,
+  "agreementDeadline": null,
+  "tenantIdsRequired": "PHOTO_ID_AND_PROOF_OF_ADDRESS",
+  "holdingDepositTotalAmount": {
+   "currency": "GBP",
+   "amount": 0
+  },
+  "holdingDepositCreditAmount": {
+   "currency": "GBP",
+   "amount": 0
+  },
+  "tenancyAgreementTemplateName": "Goodlord England Managed Agreement",
+  "tenancyGuideTemplateName": "TG",
+  "landlordOfferLetterTemplateName": null,
+  "serviceLevelType": "fully-managed",
+  "tenancyAgreementContractId": 10364,
+  "tenancyAgreementCountersigning": "landlord",
+  "tenancyTalkEnabled": false,
+  "canBeArchived": false
+ },
+ "GET /api/v2/config/salesforce-enhanced-chat": {
+  "apiName": "Nexus",
+  "deploymentUrl": "https://goodlord.my.site.com/ESWNexus1769556573166",
+  "scrt2Url": "https://goodlord.my.salesforce-scrt.com",
+  "orgId": "00D58000000YUgS"
+ },
+ "POST /api/v2/bridge/get_company_checkboxes": {
+  "status": 200,
+  "data": [
+   {
+    "id": "3570",
+    "company_id": "2653",
+    "is_required": "1",
+    "text": "By signing up and using the Goodlord platform, I agree to receive documentation which relates to my tenancy, including but not limited to: the rental contract, statutory documentation, prescribed information and any notices, electronically to the email address I have used to register on the Goodlord platform.",
+    "type": null
+   },
+   {
+    "id": "3842",
+    "company_id": "2653",
+    "is_required": "0",
+    "text": "I consent to be contacted with broadband offers and household bill package deals from Goodlord partners including Sky by email, SMS and phone",
+    "type": "bbm_opt_in"
+   }
+  ]
+ },
+ "GET /api/v2/company/:n/tenant/:n/checkboxes": [],
+ "GET /api/v2/tenant/:n/available-products": [
+  "ovo-tili",
+  "broadband",
+  "offers",
+  "tenant-affordability-report",
+  "hello-bill",
+  "hello-bill-clickout"
+ ],
+ "GET /api/v2/company/:n/tenancy/:n/tenancy-guide/audit": [],
+ "GET /api/v2/tenant/:n/tenancy-application/marketing-preferences": {
+  "sms": false,
+  "phone": false,
+  "email": false
+ },
+ "GET /api/v2/tenant/:n/tenancy-application/status": {
+  "yourDetails": {
+   "latestDetails": {
+    "firstName": "Oliver",
+    "lastName": "Ng",
+    "phoneNumber": null,
+    "email": "novalextechnologies@gmail.com",
+    "title": "Mr"
+   },
+   "completed": false
+  },
+  "tenancyDocuments": {
+   "completed": false,
+   "hasTenancyGuide": true
+  },
+  "checkboxes": null,
+  "contactDetails": null,
+  "metadata": {
+   "completed": false,
+   "isStudent": null,
+   "firstTimeRenting": null,
+   "utilitiesHelp": null,
+   "propertyType": null,
+   "isAboveGroundFloor": null,
+   "bedrooms": null,
+   "householdDetailsRequired": true
+  },
+  "marketingPreferences": {
+   "completed": false
+  },
+  "holdingDeposit": null,
+  "tenancyGuide": null,
+  "reposit": null,
+  "flatfair": null
+ },
+ "GET /api/v2/tenant/:n/tenancy-files": {
+  "contract": null,
+  "draftContract": "https://app.goodlord.co/pdf/2808108/draft-contract?key=RitlN2t2TXI1cGxHMTh3cExhd3Fhcko3empKZ00xSWQvd0NXMTNvdFBOYz0%3D&session_id=shElIvaJ0apJFb8i",
+  "epcCertificate": null,
+  "eicrCertificate": null,
+  "gasCertificate": null,
+  "howToRent": null,
+  "rentEasyRead": null,
+  "rentSafeHome": null,
+  "transitionLeaflet": null,
+  "welshStatementOfVariation": null
+ },
+ "GET /api/v2/tenant/:n/tenancy-summary": {
+  "tenancyId": 2808108,
+  "companyId": 2653,
+  "tenancyStage": 2,
+  "stage": 2,
+  "stage5SignDate": null,
+  "stage5ViaBankTransfer": false,
+  "soReferenceId": "LZRNTV44",
+  "relevantPersonDetails": null,
+  "isRenewal": false,
+  "startDate": "2026-12-20",
+  "endDate": null,
+  "numberTenants": 1,
+  "vatEnabled": true,
+  "tenantCheckInFeeDisplayName": "Utility Bond",
+  "showAcceptRenewalTerms": false,
+  "acceptRenewalTermsLabel": "By using the Goodlord platform, I agree to receive documentation which relates to my tenancy, including but not limited to: the rental contract, statutory documentation, prescribed information and any notices, electronically to the email address I have used to register on the Goodlord platform.",
+  "property": {
+   "address1": "Flat 66",
+   "address2": "Premier House 112 Station Road",
+   "address3": "EDGWARE",
+   "postcode": "HA8 7AF",
+   "bedrooms": -1
+  }
+ },
+ "POST /api/v2/bridge/set_tenant_ref": {
+  "status": 200,
+  "data": {
+   "redirect": "https://referencing.goodlord.co/reference/status?session_name=PHPSESSID&session_id=qds1fqifnifl0370jca18t9im3&gl_session_id=J6IKrONTXYL9UFh5&type=tenant&callback=https%3A%2F%2Foliversuites.goodlord.co&app_callback=https%3A%2F%2Foliversuites.goodlord.co&tenancy_id=2808108&bearer_token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJleHAiOjE4MTMyMTc4MjQuNTcwMzYyLCJ0ZW5hbmN5X2lkIjoiMjgwODEwOCIsInRlbmFudF9pZCI6IjQ2OTY3NTIiLCJ1aWQiOjcxOTIyMjcsImVtYWlsIjoibm92YWxleHRlY2hub2xvZ2llc0BnbWFpbC5jb20ifQ.R4ZxIsdKhAyakNbkvbVBoLwdNBn3vR4niAgyTTDn_7Y",
+   "redirect_referencing": "https://referencing.goodlord.co/reference/?session_name=PHPSESSID&session_id=qds1fqifnifl0370jca18t9im3&gl_session_id=J6IKrONTXYL9UFh5&type=tenant&callback=https%3A%2F%2Foliversuites.goodlord.co&app_callback=https%3A%2F%2Foliversuites.goodlord.co&tenancy_id=2808108&bearer_token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJleHAiOjE4MTMyMTc4MjQuNTcwMzYyLCJ0ZW5hbmN5X2lkIjoiMjgwODEwOCIsInRlbmFudF9pZCI6IjQ2OTY3NTIiLCJ1aWQiOjcxOTIyMjcsImVtYWlsIjoibm92YWxleHRlY2hub2xvZ2llc0BnbWFpbC5jb20ifQ.R4ZxIsdKhAyakNbkvbVBoLwdNBn3vR4niAgyTTDn_7Y"
+  }
+ },
+ "GET /api/v2/tenant/:n/move-in-monies/status": {
+  "shouldPay": false,
+  "canPay": false,
+  "bankTransferSelected": false,
+  "completed": false,
+  "deposit": null,
+  "paidExternally": false,
+  "paymentMethods": [
+   {
+    "method": "open-banking",
+    "isEnabled": true
+   },
+   {
+    "method": "bank-transfer",
+    "isEnabled": true
+   }
+  ],
+  "openBankingDetails": {
+   "accountName": "Oh Goodlord Ltd",
+   "paymentReference": "MIM-LZRNTV44"
+  },
+  "openBankingStatusDetails": null
+ },
+ "GET /api/v2/tenant/:n/agent": {
+  "companyName": "Oliver Suites Ltd",
+  "id": 49846,
+  "contactDetails": {
+   "title": "Ms",
+   "forename": "Phuong",
+   "middlename": "",
+   "surname": "Le",
+   "salutation": "Ms Le",
+   "fullname": "Phuong Le",
+   "address": {
+    "line1": "",
+    "line2": "",
+    "line3": "",
+    "postcode": "",
+    "country": null,
+    "countryCode": null,
+    "countryCodeAlpha2": null
+   },
+   "phone": ""
+  },
+  "created": "2023-09-13T16:16:25+00:00"
+ },
+ "GET /api/v2/tenancy/:n/depositinfo": {
+  "type": "TRADITIONAL",
+  "amount": 2076.0,
+  "provider": "DPS Custodial",
+  "holder": "Agent",
+  "receivedDate": null,
+  "registrationStatus": null,
+  "providerTenancyId": null,
+  "registeredDate": null,
+  "canDepositBeRegistered": false,
+  "registeredOutside": false,
+  "payOnSigning": false,
+  "offerReposit": false,
+  "depositAlternativeOfferedToTenants": null,
+  "paidDate": null,
+  "prescribedInformationSigned": false,
+  "depositCertificate": null,
+  "registrationFailureMessage": null
+ },
+ "GET /api/v2/tenant/:n/nps-response/eligibility": {
+  "eligible": false
+ },
+ "GET /api/v2/tenancy/:n/tenant/:n/hello-bill/eligibility": true,
+ "POST /api/v2/tenancy/:n/tenant/:n/bank-details": {
+  "accountName": "Oh Goodlord Ltd",
+  "accountNumber": "24139270",
+  "sortCode": "040391",
+  "international": {
+   "accountName": "Oh Goodlord Ltd",
+   "accountNumber": "24139270",
+   "sortCode": "040391",
+   "swift": "MODRGB23XXX",
+   "iban": "GB36MODR04039124139270",
+   "bankName": "Modulr FS Ltd",
+   "bankAddress": "Scale Space, 58 Wood Lane, London, W12 7RZ"
+  },
+  "isVirtual": true,
+  "bankName": "Modulr FS Ltd",
+  "defaultPaymentReference": "LZRNTV44"
+ },
+ "GET /api/v2/tenant/:n/tcli/default-quotes": [
+  {
+   "id": "0acea60a-15f2-4725-9b9f-46943902be9f",
+   "requestReference": "PSL-TC-30612683",
+   "insurerName": "Tradex",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1108
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 0
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1108
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 1241
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1108
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 133
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 1241
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents-basic"
+  },
+  {
+   "id": "5c70c5a1-3a0a-4292-8559-e5e68078fe89",
+   "requestReference": "PSL-TC-30612682",
+   "insurerName": "Tradex",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1281
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 0
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1281
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 1435
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1281
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 154
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 1435
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents"
+  },
+  {
+   "id": "f07ca1cd-c9d4-4195-bdbc-80d4d7adc154",
+   "requestReference": "PSL-TC-30612684",
+   "insurerName": "Tradex",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1281
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 222
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1281
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 1684
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1503
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 181
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 1684
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents-extra-cover"
+  },
+  {
+   "id": "caaf414e-e940-4781-83b4-42d95d12ef2c",
+   "requestReference": "PSL-TC-30612683",
+   "insurerName": "AmTrust",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1981
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 0
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1981
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 2219
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1981
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 238
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 2219
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents-basic"
+  },
+  {
+   "id": "d1a37f21-f126-4e94-b0e8-49767d94f95d",
+   "requestReference": "PSL-TC-30612683",
+   "insurerName": "Liverpool Victoria",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1999
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 0
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1999
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 2239
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 1999
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 240
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 2239
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents-basic"
+  },
+  {
+   "id": "def8f1a3-2d58-4214-8779-8fb077bef4e6",
+   "requestReference": "PSL-TC-30612682",
+   "insurerName": "AmTrust",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2164
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 0
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2164
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 2424
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2164
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 260
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 2424
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents"
+  },
+  {
+   "id": "f954d0c5-73eb-42a5-90dd-5f13bc9eeb49",
+   "requestReference": "PSL-TC-30612684",
+   "insurerName": "AmTrust",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2164
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 222
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2164
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 2673
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2386
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 287
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 2673
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents-extra-cover"
+  },
+  {
+   "id": "4fd0f224-4125-4a02-bfd0-4f83656e35d5",
+   "requestReference": "PSL-TC-30612682",
+   "insurerName": "Liverpool Victoria",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2617
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 0
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2617
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 2931
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2617
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 314
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 2931
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents"
+  },
+  {
+   "id": "fbbe4fda-6533-4a94-a917-d3d6dc80d98c",
+   "requestReference": "PSL-TC-30612684",
+   "insurerName": "Liverpool Victoria",
+   "productName": "Tenants Contents Insurance",
+   "priceBreakdown": {
+    "administrationCharge": null,
+    "householdInsurancePremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2617
+    },
+    "legalExpensesPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 222
+    },
+    "contentsCoverGrossExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2617
+    },
+    "paymentFrequency": "Monthly",
+    "totalCostPerPaymentPeriod": null,
+    "totalPremiumIncludingIpt": {
+     "currency": "GBP",
+     "amount": 3180
+    },
+    "totalPremiumExcludingIpt": {
+     "currency": "GBP",
+     "amount": 2839
+    },
+    "insurancePremiumTax": {
+     "currency": "GBP",
+     "amount": 341
+    },
+    "totalAmountPayable": {
+     "currency": "GBP",
+     "amount": 3180
+    },
+    "creditDetails": null
+   },
+   "quoteType": "contents-extra-cover"
+  }
+ ],
+ "GET /api/v2/tenant/:n/broadband-offers": [
+  {
+   "id": 81,
+   "productCode": "BBM-502",
+   "name": "EE Broadband: Full Fibre 900",
+   "description": "Full Fibre 900 \u00a325.99/month, with \u00a30 upfront fees and a \u00a3165 reward card.",
+   "provider": "EE",
+   "providerId": 5,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2599
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2599
+   },
+   "speed": 900,
+   "contractPeriod": 24,
+   "link": "https://rewards.giftcloud.com/uk/capture/ee/81393?anprgid=platform",
+   "extraData": {
+    "keyPoints": [
+     "\u00a3155 reward card",
+     "Expires 17 December",
+     "\u00a30 activation fee"
+    ]
+   },
+   "order": 1
+  },
+  {
+   "id": 36,
+   "productCode": "BBM-25",
+   "name": "Fibre for Tenants",
+   "description": "Fast, flexible broadband for tenants",
+   "provider": "HomeTelecom",
+   "providerId": 9,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2800
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2800
+   },
+   "speed": 500,
+   "contractPeriod": 12,
+   "link": "https://hometelecom.co.uk/shop/goodlord?utm_source=goodlord&utm_medium=portal&utm_campaign=goodlord-portal&utm_content=goodlord-portal",
+   "extraData": {
+    "keyPoints": [
+     "Get one month of broadband free when you buy energy and broadband together using code: one_month_free",
+     "Speeds up to 1Gb, flexible 6\u201324 month contracts, and free home moves.",
+     "Enjoy free home moves, priority installation, UK\u2011based support, and a service rated 4.6/5 on Trustpilot."
+    ]
+   },
+   "order": 2
+  },
+  {
+   "id": 75,
+   "productCode": "BBM-Sky-75",
+   "name": "Sky Broadband Full Fibre 75",
+   "description": "Sky Broadband Full Fibre 75",
+   "provider": "Sky",
+   "providerId": 1,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2400
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2400
+   },
+   "speed": 75,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/awclick.php?gid=401954&mid=11005&awinaffid=739799&linkid=3704030&clickref=broadband",
+   "extraData": {
+    "keyPoints": [
+     "No activation cost",
+     "Prices may change during 24-month minimum term"
+    ]
+   },
+   "order": 3
+  },
+  {
+   "id": 83,
+   "productCode": "BBM=Sky-150",
+   "name": "Sky Broadband Full Fibre 150",
+   "description": "Sky Broadband Full Fibre 150",
+   "provider": "Sky",
+   "providerId": 1,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2300
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2300
+   },
+   "speed": 150,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/awclick.php?gid=401954&mid=11005&awinaffid=739799&linkid=3704021&clickref=broadband",
+   "extraData": [],
+   "order": 3
+  },
+  {
+   "id": 61,
+   "productCode": "BBM-98",
+   "name": "Three 5G Home Broadband",
+   "description": "Check your home broadband coverage and get coverage for as little as \u00a313 per month",
+   "provider": "Three",
+   "providerId": 8,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 1500
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 1500
+   },
+   "speed": 150,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/cread.php?awinmid=10210&awinaffid=739799&clickref=MIM&clickref2=2653&clickref3=4696752%2C2%2C2&ued=https%3A%2F%2Fwww.three.co.uk%2Fshop%2Fbroadband%2Fcoverage-checker%3FisBusinessCustomer%3Dfalse%26categoryId%3D196291_1015891%26priceType%3D1769%26affcode%3D1681",
+   "extraData": {
+    "keyPoints": [
+     "Order by 8pm for next working day delivery",
+     "UK's Fastest 5G Network",
+     "Connect up to 32 devices at once",
+     "No landline needed \u2013 just plug in and get online"
+    ]
+   },
+   "order": 4
+  },
+  {
+   "id": 76,
+   "productCode": "BBM-Sky-500",
+   "name": "Sky Broadband Full Fibre 500",
+   "description": "Sky Broadband Full Fibre 500",
+   "provider": "Sky",
+   "providerId": 1,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2600
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2600
+   },
+   "speed": 500,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/awclick.php?gid=401954&mid=11005&awinaffid=739799&linkid=3704027&clickref=",
+   "extraData": {
+    "keyPoints": [
+     "No activation cost",
+     "Prices may change during 24-month minimum term"
+    ]
+   },
+   "order": 6
+  },
+  {
+   "id": 2,
+   "productCode": "BBM-02",
+   "name": "NOW Full Fibre Broadband 75",
+   "description": "NOW Full Fibre Broadband 75",
+   "provider": "Now",
+   "providerId": 2,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2300
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2300
+   },
+   "speed": 75,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/cread.php?awinmid=70762&awinaffid=739799&clickref=MIM&clickref2=2653&clickref3=4696752%2C2%2C2&ued=https%3A%2F%2Fwww.nowtv.com%2Fbroadband%2Ffull-fibre-75%3Fsc%3Dbb-affiliate-now-1-75",
+   "extraData": {
+    "keyPoints": [
+     "Take your now contract with you when you move home",
+     "Prices may change during 24-month minimum term"
+    ]
+   },
+   "order": 7
+  },
+  {
+   "id": 69,
+   "productCode": "BBM-VM-1",
+   "name": "Virgin Media M125 Fibre broadband",
+   "description": "Virgin Media M125 Fibre broadband",
+   "provider": "VirginMedia",
+   "providerId": 3,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2399
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2399
+   },
+   "speed": 132,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/cread.php?awinmid=6399&awinaffid=739799&clickref=MIM&clickref2=2653&clickref3=4696752%2C2%2C2&ued=https%3A%2F%2Fwww.virginmedia.com%2Fbroadband",
+   "extraData": {
+    "keyPoints": [
+     "Avg Download Speed 132Mbps"
+    ]
+   },
+   "order": 9
+  },
+  {
+   "id": 70,
+   "productCode": "BBM-VM-2",
+   "name": "Virgin Media M350 Fibre broadband",
+   "description": "Virgin Media M350 Fibre broadband",
+   "provider": "VirginMedia",
+   "providerId": 3,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2699
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2699
+   },
+   "speed": 350,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/cread.php?awinmid=6399&awinaffid=739799&clickref=MIM&clickref2=2653&clickref3=4696752%2C2%2C2&ued=https%3A%2F%2Fwww.virginmedia.com%2Fbroadband",
+   "extraData": [],
+   "order": 9
+  },
+  {
+   "id": 71,
+   "productCode": "BBM-VM-3",
+   "name": "Virgin Media M500 Entertainment + Netflix",
+   "description": "Virgin Media M350 Entertainment + Netflix",
+   "provider": "VirginMedia",
+   "providerId": 3,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 3499
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 3499
+   },
+   "speed": 350,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/cread.php?awinmid=6399&awinaffid=739799&clickref=MIM&clickref2=2653&clickref3=4696752%2C2%2C2&ued=https%3A%2F%2Fwww.virginmedia.com%2Fbroadband",
+   "extraData": [],
+   "order": 10
+  },
+  {
+   "id": 68,
+   "productCode": "BBM-302",
+   "name": "Now Full Fibre 300",
+   "description": "Now Full Fibre 300",
+   "provider": "Now",
+   "providerId": 2,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2700
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2700
+   },
+   "speed": 300,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/cread.php?awinmid=70762&awinaffid=739799&clickref=MIM&clickref2=2653&clickref3=4696752%2C2%2C2&ued=https%3A%2F%2Fwww.nowtv.com%2Fbroadband",
+   "extraData": {
+    "keyPoints": [
+     "\u00a35 credit check fee taken off first bill for new customers only.",
+     "Prices may change during 24-month minimum term."
+    ]
+   },
+   "order": 11
+  },
+  {
+   "id": 86,
+   "productCode": "EEFF67",
+   "name": "EE Broadband: Full Fibre 67",
+   "description": "Full Fibre 67 for \u00a326.99/month, with \u00a30 upfront fees.",
+   "provider": "EE",
+   "providerId": 5,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2599
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2599
+   },
+   "speed": 67,
+   "contractPeriod": 24,
+   "link": "https://rewards.giftcloud.com/uk/capture/ee/81391?anprgid=platform",
+   "extraData": {
+    "keyPoints": [
+     "\u00a355 reward card",
+     "Claim up to \u00a3200 in switching credit",
+     "\u00a30 Activation fee on all products",
+     "Offer ends 17 December 2026"
+    ]
+   },
+   "order": 12
+  },
+  {
+   "id": 87,
+   "productCode": "SKKYTV1",
+   "name": "Sky Essential TV",
+   "description": "Sky Essential TV with Sky Atlantic, Netflix, discovery+ and 100 channels",
+   "provider": "Sky",
+   "providerId": 1,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 1500
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 1500
+   },
+   "speed": 0,
+   "contractPeriod": 24,
+   "link": "https://skyorder.sky.com/partner/ogl",
+   "extraData": {
+    "keyPoints": [
+     "Sky Atlantic, Netflix, discovery+ and 100 channels",
+     "More of the UK\u2019s highest rated shows in one simple subscription",
+     "Extraordinary TV at a new everyday low price"
+    ]
+   },
+   "order": 15
+  },
+  {
+   "id": 84,
+   "productCode": "BBM-Sky-1.6",
+   "name": "Sky Broadband Full Fibre 1.6GB",
+   "description": "Sky Broadband Full Fibre 1.6GB",
+   "provider": "Sky",
+   "providerId": 1,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 3800
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 3800
+   },
+   "speed": 1600,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/awclick.php?gid=401954&mid=11005&awinaffid=739799&linkid=4926680&clickref=broadband",
+   "extraData": [],
+   "order": 16
+  },
+  {
+   "id": 77,
+   "productCode": "BBM-Sky-1GB",
+   "name": "Sky Broadband Full Fibre Gigafast",
+   "description": "Sky Broadband Full Fibre Gigafast",
+   "provider": "Sky",
+   "providerId": 1,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2900
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2900
+   },
+   "speed": 1000,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/awclick.php?gid=401954&mid=11005&awinaffid=739799&linkid=3704032&clickref=broadband",
+   "extraData": {
+    "keyPoints": [
+     "No activation cost",
+     "Prices may change during 24-month minimum term",
+     ""
+    ]
+   },
+   "order": 16
+  },
+  {
+   "id": 67,
+   "productCode": "BBM-300",
+   "name": "NOW Full Fibre Broadband 100",
+   "description": "NOW full Fibre broadband 100",
+   "provider": "Now",
+   "providerId": 2,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2400
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2400
+   },
+   "speed": 100,
+   "contractPeriod": 24,
+   "link": "https://www.awin1.com/cread.php?awinmid=70762&awinaffid=739799&clickref=MIM&clickref2=2653&clickref3=4696752%2C2%2C2&ued=https%3A%2F%2Fwww.nowtv.com%2Fbroadband",
+   "extraData": {
+    "keyPoints": [
+     "Take your now contract with you when you move home",
+     "Prices may change during 24-month minimum term"
+    ]
+   },
+   "order": 19
+  },
+  {
+   "id": 82,
+   "productCode": "BBM-EE-1.5",
+   "name": "EE Broadband: Full Fibre 1.6GB",
+   "description": "Full Fibre 1.6GB \u00a335.99/month, with \u00a30 upfront fees and a \u00a3155 rewards card.",
+   "provider": "EE",
+   "providerId": 5,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 3599
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 3599
+   },
+   "speed": 1600,
+   "contractPeriod": 24,
+   "link": "https://rewards.giftcloud.com/uk/capture/ee/76835?anprgid=platform",
+   "extraData": {
+    "keyPoints": [
+     "\u00a3155 rewards card",
+     "Claim up to \u00a3200 in switching credit",
+     "Offer expires 17 December 2026"
+    ]
+   },
+   "order": 20
+  },
+  {
+   "id": 33,
+   "productCode": "BBM-20",
+   "name": "TalkTalk - Broadband tailored to you ",
+   "description": "TalkTalk for everyone",
+   "provider": "TalkTalk",
+   "providerId": 6,
+   "monthlyCost": {
+    "currency": "GBP",
+    "amount": 2500
+   },
+   "totalCost": {
+    "currency": "GBP",
+    "amount": 2500
+   },
+   "speed": 40,
+   "contractPeriod": 12,
+   "link": "https://www.awin1.com/cread.php?awinmid=3674&awinaffid=739799&clickref=MIM&clickref2=2653&clickref3=4696752%2C2%2C2&ued=https%3A%2F%2Forders.hometelecom.co.uk%2Ftalktalk-sign-up%3Futm_source%3DGoodlord%2Bportal%2BTT%2Bdeal%26utm_medium%3DGoodlord%2Bportal%2BTT%2Bdeal%26utm_id%3DGoodlord%2Bportal%2BTT%2Bdeal",
+   "extraData": {
+    "keyPoints": [
+     "Free Installation.",
+     "No price rises until 2026",
+     "Take your broadband with you for free when you move",
+     "With speeds up-to 1GB available."
+    ]
+   },
+   "order": 21
+  }
+ ],
+ "POST /api/v2/goodlord-guarantor/tenancy/:n": {
+  "total": 0,
+  "offset": 0,
+  "limit": 50,
+  "results": []
+ },
+ "GET /api/v2/goodlord-guarantor/tenancy/:n/status": {
+  "eligible": false,
+  "statusReason": "referencingTierUnsupported",
+  "status": "notEligible",
+  "amount": null
+ },
+ "POST /api/v2/bridge/validate_login": {
+  "status": 200,
+  "data": "PHP_SESSION_UPLOAD_PROGRESS"
+ },
+ "GET /api/v2/tenant/:n/actions": {
+  "actions": [],
+  "experimentCohort": "control"
+ }
+}

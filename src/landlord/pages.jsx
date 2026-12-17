@@ -1,0 +1,280 @@
+// Landlord hub pages: home (action centre, portfolio, offers, insights, NPS), property detail tabs, contract signing, settings.
+import { useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { FaBolt, FaTag, FaHome, FaFilter, FaShieldAlt, FaUmbrella, FaLeaf, FaFire, FaLightbulb, FaFilePdf, FaUpload, FaPen, FaCalendarAlt, FaChevronDown, FaChevronUp, FaArrowCircleRight, FaClock, FaUserCheck, FaUser, FaMinusCircle, FaTimesCircle } from 'react-icons/fa';
+import { Page, Card, Badge, Button, Tabs, Modal, NotFound } from '../components/ui';
+import { api, useApi, fmtDate, money, titleCase } from '../lib/api';
+import { useSession } from '../auth/session';
+
+const line = a => [a.line1, a.line2].filter(Boolean).join(', ');
+const full = a => [a.line1, a.line2, a.line3, a.postcode, a.country].filter(Boolean).join(', ');
+const MGMT = { fullyManaged: 'Fully managed', managedAndRentCollection: 'Fully managed', letOnly: 'Let only', rentCollection: 'Rent collection' };
+const TTYPE = { ast: 'AST', assured: 'Assured Tenancy' };
+const TSTATUS = { past: ['Completed', 'grey'], active: ['Active tenancy', 'green'], openApplication: ['Open application', 'blue'] };
+const ACTION = { signTenancyAgreement: 'Sign Rental Contract', signTermsOfBusiness: 'Sign Terms of Business', amlCheck: 'Complete AML check' };
+const DOCS = { epc: ['EPC', FaLeaf], gasSafety: ['Gas safety', FaFire], eicr: ['EICR', FaLightbulb] };
+const OFFERS = [
+  { brand: 'hammock', title: 'Making Tax Digital for landlords', text: 'HMRC-recognised software for MTD. Get 10% off monthly and annual plans.', cta: 'Claim offer', href: 'https://www.usehammock.com/' },
+  { banner: 'Exclusive Member Discount', title: 'Landlord Offers', text: "We've partnered with trusted brands to support you as a landlord.", cta: 'Get deals', href: 'https://www.goodlord.co/landlord-offers' },
+  { title: "Don't see an offer?", text: "We're always looking to expand our perks. Tell us what discounts you would like to see.", cta: "Tell us what you'd like", href: 'https://forms.gle/S8CXzeDPUMHB8GW96' },
+];
+
+export const LandlordRedirect = () => <Navigate to="/landlord-hub/home" replace />;
+
+export function LandlordHubHome() {
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState({ company: [], hmo: [] });
+  const [open, setOpen] = useState(false);
+  const { data, reload } = useApi('/landlord/home', { q, company: filter.company.join(','), hmo: filter.hmo.join(',') });
+  const nav = useNavigate();
+  if (!data) return null;
+  const nps = async score => { await api('/landlord/nps', { method: 'POST', body: { score } }); reload(); };
+  return (
+    <Page>
+      <h1 className="ll-title">Welcome back to your landlord hub</h1>
+      <div className="ll-grid">
+        <div>
+          <Card title={<><FaBolt /> Action centre</>}>
+            <p>We're centralising your tasks, starting with Terms of Business, Rental Contract signing, and AML checks. For all other actions, please continue to check your email.</p>
+            {data.actions.length === 0 && <div className="ll-box muted">You're all caught up — no actions due.</div>}
+            {data.actions.map(a => (
+              <div key={a.type + a.tenancyId} className="ll-box ll-action">
+                <div><b>{ACTION[a.type] || titleCase(a.type)}</b><div className="muted">{full(a.property.address)}</div></div>
+                <span className="ll-due"><FaClock color="#f0932b" /> Due now</span>
+                <Button onClick={() => nav(`/landlord-hub/sign/${a.tenancyId}`)}>Review and sign</Button>
+              </div>
+            ))}
+          </Card>
+          <div className="ll-portfolio-head">
+            <h2><FaHome /> Your property portfolio</h2>
+            <input className="input" placeholder="Search by address or postcode" value={q} onChange={e => setQ(e.target.value)} />
+            <Button variant="outline" onClick={() => setOpen(true)}><FaFilter /> Filter</Button>
+          </div>
+          {data.summary.map(s => {
+            const c = data.companies.find(c => c.id === s.companyId);
+            const props = data.properties.filter(p => p.company.id === s.companyId);
+            return (
+              <Card key={s.companyId}>
+                <div className="ll-company">
+                  <img src={c.logoUrl} alt="" />
+                  <div><div style={{ fontSize: 18 }}>{c.name}</div><div className="muted">{s.propertyCount} Properties</div></div>
+                  <div style={{ marginLeft: 'auto', textAlign: 'right' }}>Identity check<div><FaMinusCircle color="#666" /> {s.landlordIdentityCheck ? titleCase(s.landlordIdentityCheck.status) : 'Not requested'}</div></div>
+                </div>
+                <table className="table">
+                  <thead><tr><th>Property address</th><th>Status</th><th>Monthly rent</th><th /></tr></thead>
+                  <tbody>{props.map(p => (
+                    <tr key={p.id}>
+                      <td>{line(p.address)}<div className="muted">{p.address.line3}, {p.address.postcode}</div></td>
+                      <td>{p.occupancyStatus === 'occupied' ? <><FaUserCheck color="#2a9d8f" /> Occupied</> : <><FaUser color="#999" /> Vacant</>}</td>
+                      <td>£{(p.monthlyRent.amount / 100).toFixed(2)}</td>
+                      <td style={{ textAlign: 'right' }}><Button variant="outline" onClick={() => nav(`/landlord-hub/landlord/${p.landlordId}/property/${p.id}/overview`)}>View details</Button></td>
+                    </tr>))}
+                    {!props.length && <tr><td colSpan={4} className="muted">No properties match your search.</td></tr>}
+                  </tbody>
+                </table>
+              </Card>
+            );
+          })}
+        </div>
+        <div>
+          <Card title={<><FaTag /> Partner Offers</>}>
+            {OFFERS.map(o => (<div key={o.title}>
+              {o.banner && <div className="ll-banner">{o.banner}</div>}
+              <div className="ll-box ll-offer">
+                {o.brand && <div className="ll-hammock">hammock<small>usehammock.com</small></div>}
+                <b>{o.title}</b><p>{o.text}</p>
+                <a href={o.href} target="_blank" rel="noreferrer"><FaArrowCircleRight /> {o.cta}</a>
+              </div></div>))}
+          </Card>
+          <Card title="Latest insights" extra={<a href="https://blog.goodlord.co/" target="_blank" rel="noreferrer">View all</a>}>
+            {data.blog.map(b => <a key={b.url} className="ll-insight" href={b.url} target="_blank" rel="noreferrer"><b>{b.title}</b><div className="muted">{new Date(b.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</div></a>)}
+          </Card>
+        </div>
+      </div>
+      {data.settings.npsResponse.shouldShow && (
+        <div className="ll-nps">
+          <div><h3>How likely are you to recommend Goodlord?</h3><div>0 = Not at all likely, 10 = Extremely likely</div></div>
+          <div className="ll-nps-scores">{[...Array(11).keys()].map(n => <button key={n} onClick={() => nps(n)}>{n}</button>)}</div>
+          <button className="ll-nps-x" title="Dismiss" onClick={() => nps(null)}><FaTimesCircle /></button>
+        </div>
+      )}
+      {open && <FilterModal companies={data.companies} value={filter} onClose={() => setOpen(false)} onApply={v => { setFilter(v); setOpen(false); }} />}
+    </Page>
+  );
+}
+
+function FilterModal({ companies, value, onApply, onClose }) {
+  const [v, setV] = useState(value);
+  const toggle = (k, x) => setV({ ...v, [k]: v[k].includes(x) ? v[k].filter(y => y !== x) : [...v[k], x] });
+  return (
+    <Modal title="Filter" onClose={onClose}>
+      <div className="form">
+        <b>Agency</b>{companies.map(c => <label key={c.id} className="check"><input type="checkbox" checked={v.company.includes(c.id)} onChange={() => toggle('company', c.id)} /> {c.name}</label>)}
+        <b>Type</b>{[['hmo', 'HMO'], ['nonHmo', 'Non-HMO']].map(([k, l]) => <label key={k} className="check"><input type="checkbox" checked={v.hmo.includes(k)} onChange={() => toggle('hmo', k)} /> {l}</label>)}
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><Button variant="outline" onClick={() => onApply({ company: [], hmo: [] })}>Reset</Button><Button onClick={() => onApply(v)}>Apply</Button></div>
+      </div>
+    </Modal>
+  );
+}
+
+export function LandlordProperty() {
+  const { lid, pid, tab = 'overview' } = useParams();
+  const { data, error, reload } = useApi(`/landlord/property/${pid}`);
+  if (error) return <NotFound />;
+  if (!data) return null;
+  const p = data.property, b = `/landlord-hub/landlord/${lid}/property/${pid}`;
+  return (
+    <Page crumb={<><Link to="/landlord-hub/home">Home</Link> / {line(p.address)}</>}>
+      <h1 className="ll-title" style={{ marginBottom: 4 }}>{line(p.address)}</h1>
+      <div style={{ fontSize: 18, marginBottom: 16 }}>{p.address.line3}, {p.address.postcode}</div>
+      <Tabs items={[['overview', 'Overview'], ['tenancies', 'Tenancies'], ['termsOfBusiness', 'Terms of Business'], ['utilities', 'Utilities']].map(([k, label]) => ({ to: `${b}/${k}`, label }))} />
+      {tab === 'overview' && <PropertyOverview d={data} reload={reload} b={b} />}
+      {tab === 'tenancies' && <PropertyTenancies d={data} />}
+      {tab === 'termsOfBusiness' && <Card><table className="table"><thead><tr>{['Service level', 'Status', 'Date created', 'Management fee', 'Fee frequency'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{data.termsOfBusiness.length ? data.termsOfBusiness.map((t, i) => <tr key={i}><td>{MGMT[t.serviceLevel] || t.serviceLevel}</td><td>{titleCase(t.status)}</td><td>{fmtDate(t.createdAt)}</td><td>{t.managementFee}</td><td>{t.feeFrequency}</td></tr>) : <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>No results found.</td></tr>}</tbody></table>
+        <div className="muted" style={{ textAlign: 'right' }}>{data.termsOfBusiness.length ? `1 - ${data.termsOfBusiness.length}` : '0 - 0'} of {data.termsOfBusiness.length}</div></Card>}
+      {tab === 'utilities' && <Card>{data.moves.propertyMoves.length ? data.moves.propertyMoves.map((m, i) => <div key={i} className="ll-box">{titleCase(m.type)} · {fmtDate(m.date)} · {titleCase(m.status)}</div>)
+        : <p>Once all parties have signed a new tenancy agreement, a corresponding move in will automatically appear here.</p>}</Card>}
+    </Page>
+  );
+}
+
+function PropertyOverview({ d, reload, b }) {
+  const [ins, setIns] = useState(false);
+  const [upload, setUpload] = useState(null);
+  const p = d.property, llbc = d.llbc[0], rp = d.rentProtection.coverage[0];
+  const insured = llbc?.insuranceInPlace;
+  return (
+    <div className="ll-overview">
+      <Card title={<><FaHome /> Property details</>}>
+        <h4>Status</h4><Badge tone={p.occupancyStatus === 'occupied' ? 'green' : 'grey'}>{titleCase(p.occupancyStatus)}</Badge>
+        <h4>Property management</h4><div className="ll-box ll-mgmt">{MGMT[p.managementLevel] || titleCase(p.managementLevel)}<img src={p.company.logoUrl} alt={p.company.name} /></div>
+        <h4>Utility Management</h4><div className="ll-row"><span>{d.moves.propertyMoves.length ? `${d.moves.propertyMoves.length} moves in progress` : 'No moves in progress'}</span><Link to={`${b}/utilities`}>View details</Link></div>
+      </Card>
+      <Card title={<><FaShieldAlt /> Protection Centre</>}>
+        <div className="ll-protect">
+          <div className="ll-box">
+            <div className="ll-row"><b><FaUmbrella /> Building &amp; Contents Insurance</b>{llbc && <Badge tone={insured ? 'green' : 'amber'}>{insured ? 'Insured' : 'Not insured'}</Badge>}</div>
+            <p>{d.insurance[0]?.expiryDate ? `Expires ${fmtDate(d.insurance[0].expiryDate)}` : 'Expiry date not provided'}</p>
+            <a href="#" onClick={e => { e.preventDefault(); setIns(true); }}><FaPen /> {llbc ? 'Edit details' : 'Add details'}</a>
+          </div>
+          <div className="ll-box">
+            <div className="ll-row"><b><FaHome /> Rent Protection Cover</b><Badge tone={rp.status === 'noPolicies' ? 'amber' : 'green'}>{rp.status === 'noPolicies' ? 'Not covered' : 'Covered'}</Badge></div>
+            <p>{rp.status === 'noPolicies' ? 'This property is not covered. Please contact your agent about Rent Protection Cover.' : `Policy expires ${fmtDate(rp.mostRecentPolicy?.endDate)}`}</p>
+          </div>
+        </div>
+        <div className="ll-docs">
+          {d.safety.map(s => { const [label, Icon] = DOCS[s.type] || [titleCase(s.type), FaFilePdf]; return (
+            <div key={s.type} className="ll-box">
+              <div className="ll-row"><b><Icon /> {label}</b>{!s.hasDocument && <Badge>Missing</Badge>}</div>
+              <p>{s.hasDocument ? (s.expiresAt ? `Expires ${fmtDate(s.expiresAt)}` : 'Uploaded') : 'No certificate on file'}</p>
+              {s.hasDocument ? <a href="#" onClick={e => { e.preventDefault(); alert(s.fileName ? `Uploaded file: ${s.fileName}` : 'Document preview is not available in the clone.'); }}><FaFilePdf /> View</a>
+                : <a href="#" onClick={e => { e.preventDefault(); setUpload(s.type); }}><FaUpload /> Upload</a>}
+            </div>); })}
+        </div>
+      </Card>
+      {ins && <InsuranceModal initial={llbc} onClose={() => setIns(false)} onSave={async v => { await api(`/landlord/property/${p.id}/insurance`, { method: 'PUT', body: v }); setIns(false); reload(); }} />}
+      {upload && <UploadModal type={upload} onClose={() => setUpload(null)} onSave={async v => { await api(`/landlord/property/${p.id}/safety/${upload}`, { method: 'POST', body: v }); setUpload(null); reload(); }} />}
+    </div>
+  );
+}
+
+function InsuranceModal({ initial, onSave, onClose }) {
+  const [v, setV] = useState({ insuranceInPlace: initial?.insuranceInPlace ?? true, expiryDate: initial?.expiryDate?.slice(0, 10) || '', noPolicyReason: initial?.noPolicyReason || '' });
+  return (
+    <Modal title="Building & Contents Insurance" onClose={onClose}>
+      <form className="form" onSubmit={e => { e.preventDefault(); onSave({ ...v, expiryDate: v.insuranceInPlace ? v.expiryDate || null : null }); }}>
+        <b>Do you have buildings and contents insurance in place for this property?</b>
+        <label className="check"><input type="radio" checked={v.insuranceInPlace} onChange={() => setV({ ...v, insuranceInPlace: true })} /> Yes</label>
+        <label className="check"><input type="radio" checked={!v.insuranceInPlace} onChange={() => setV({ ...v, insuranceInPlace: false })} /> No</label>
+        {v.insuranceInPlace ? <label><span>Policy expiry date</span><input className="input" type="date" value={v.expiryDate} onChange={e => setV({ ...v, expiryDate: e.target.value })} /></label>
+          : <label><span>Reason (optional)</span><input className="input" value={v.noPolicyReason} onChange={e => setV({ ...v, noPolicyReason: e.target.value })} /></label>}
+        <Button type="submit">Save</Button>
+      </form>
+    </Modal>
+  );
+}
+
+function UploadModal({ type, onSave, onClose }) {
+  const [file, setFile] = useState(null);
+  const [expiresAt, setExp] = useState('');
+  return (
+    <Modal title={`Upload ${DOCS[type]?.[0] || type} certificate`} onClose={onClose}>
+      <form className="form" onSubmit={e => { e.preventDefault(); onSave({ fileName: file?.name, expiresAt: expiresAt || null }); }}>
+        <label><span>Certificate (PDF or image)</span><input className="input" type="file" accept=".pdf,image/*" required onChange={e => setFile(e.target.files[0])} /></label>
+        <label><span>Expiry date</span><input className="input" type="date" required value={expiresAt} onChange={e => setExp(e.target.value)} /></label>
+        <Button type="submit">Upload</Button>
+      </form>
+    </Modal>
+  );
+}
+
+function PropertyTenancies({ d }) {
+  const [open, setOpen] = useState({});
+  const list = [...d.tenancies].sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return (<>
+    {list.map(t => {
+      const [label, tone] = t.status === 'past' ? TSTATUS.past : t.endDate == null && t.status !== 'openApplication' ? TSTATUS.active : TSTATUS[t.status] || [titleCase(t.status), 'grey'];
+      const active = t.status === 'active' || (t.status !== 'past' && t.status !== 'openApplication');
+      return (
+        <Card key={t.id}>
+          <div className="ll-row"><Badge tone={tone}>{label}</Badge><span><FaCalendarAlt /> {t.status === 'openApplication' ? `Proposed start: ${fmtDate(t.startDate)}` : active && !t.endDate ? `Started: ${fmtDate(t.startDate)}` : `${fmtDate(t.startDate)} - ${fmtDate(t.endDate)}`}</span></div>
+          <hr />
+          <div style={{ fontSize: 18 }}>{money(t.monthlyRent)} /month</div>
+          <div className="muted">{t.isAssuredTenancyTransition ? 'Assured Tenancy (Transitioned from AST)' : TTYPE[t.type] || titleCase(t.type)} | {MGMT[t.managementLevel] || titleCase(t.managementLevel)}</div>
+          <hr />
+          <a href="#" className="ll-more" onClick={e => { e.preventDefault(); setOpen({ ...open, [t.id]: !open[t.id] }); }}>{open[t.id] ? <FaChevronUp /> : <FaChevronDown />} Show {open[t.id] ? 'less' : 'more'} details</a>
+          {open[t.id] && <div className="ll-details">
+            <div><h4>Tenants</h4>{t.tenants.map(x => <div key={x.id}>{x.name}{x.guarantor && <span className="muted"> (guarantor: {x.guarantor.name})</span>}</div>)}</div>
+            <div><h4>Deposit</h4>{t.deposit ? <>{money(t.deposit.amount)} · {titleCase(t.deposit.type.toLowerCase())}<div className="muted">{t.deposit.provider} · held by {t.deposit.holder}</div></> : 'None'}</div>
+            <div><h4>Documents</h4>{t.documents.map(doc => <div key={doc.fileId}><FaFilePdf /> {titleCase(doc.type)} <span className="muted">— {titleCase(doc.status)} {fmtDate(doc.completedDate)}</span></div>)}
+              {t.landlordSignedAt && <div><FaFilePdf /> Tenancy Agreement <span className="muted">— signed by you {fmtDate(t.landlordSignedAt)}</span></div>}</div>
+          </div>}
+        </Card>);
+    })}
+    <div className="muted" style={{ textAlign: 'right' }}>1 - {list.length} of {list.length}</div>
+  </>);
+}
+
+// Action centre → "Review and sign" (rental contract). Signing is stored locally.
+export function SignContract() {
+  const { id } = useParams();
+  const { session } = useSession();
+  const { data, error, reload } = useApi(`/landlord/tenancy/${id}`);
+  const [name, setName] = useState('');
+  if (error) return <NotFound />;
+  if (!data) return null;
+  const t = data.tenancy, me = session.user.name;
+  return (
+    <Page crumb={<><Link to="/landlord-hub/home">Home</Link> / Sign Rental Contract</>} title="Sign Rental Contract" sub={full(data.property.address)}>
+      <Card title="Tenancy summary">
+        <div className="ll-details">
+          <div><h4>Proposed start</h4>{fmtDate(t.startDate)}</div>
+          <div><h4>Rent</h4>{money(t.monthlyRent)} /month</div>
+          <div><h4>Type</h4>{TTYPE[t.type] || t.type} | {MGMT[t.managementLevel]}</div>
+          <div><h4>Tenants</h4>{t.tenants.map(x => x.name).join(', ')}</div>
+          <div><h4>Deposit</h4>{money(t.deposit?.amount)} · {t.deposit?.provider}</div>
+          <div><h4>Documents</h4>{t.documents.map(doc => <div key={doc.fileId}>{titleCase(doc.type)} — {titleCase(doc.status)}</div>)}</div>
+        </div>
+      </Card>
+      <Card title="Signature">
+        {data.signedAt ? <p><Badge tone="green">Signed</Badge> You signed this contract on {fmtDate(data.signedAt)}. <Link to="/landlord-hub/home">Back to home</Link></p> : (
+          <form className="form" onSubmit={async e => { e.preventDefault(); await api(`/landlord/tenancy/${id}/sign`, { method: 'POST' }); reload(); }}>
+            <p>By typing your full name below you confirm you have reviewed the tenancy agreement and agree to its terms.</p>
+            <label><span>Type your full name ({me})</span><input className="input" required value={name} onChange={e => setName(e.target.value)} /></label>
+            <Button type="submit" disabled={name.trim().toLowerCase() !== me.toLowerCase()}>Sign contract</Button>
+          </form>)}
+      </Card>
+    </Page>
+  );
+}
+
+export function LandlordSettings() {
+  const { logout } = useSession();
+  const nav = useNavigate();
+  return (
+    <Page title="My Account">
+      <Card><div className="reminder"><span><b>Logout</b><div className="muted">Sign out of your account</div></span><Button variant="outline" onClick={async () => { await logout(); nav('/sign-in'); }}>Logout</Button></div></Card>
+    </Page>
+  );
+}

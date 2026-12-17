@@ -1,0 +1,539 @@
+{
+ "settings": {
+  "landlordOffersEnabled": true,
+  "landlordPrsDatabaseEnabled": false,
+  "npsResponse": {
+   "shouldShow": true
+  },
+  "landlordReferralUuid": "0afd22a5-fa36-40ff-ac5e-18827bad2f41"
+ },
+ "companies": [
+  {
+   "id": 2653,
+   "name": "Oliver Suites Ltd",
+   "logoUrl": "https://cdn.goodlord.co/logos/img_6294903c035447.60703330_logo_img_file.png"
+  }
+ ],
+ "summary": {
+  "results": [
+   {
+    "companyId": 2653,
+    "propertyCount": 2,
+    "landlordIdentityCheck": null
+   }
+  ]
+ },
+ "properties": [
+  {
+   "id": 550730,
+   "landlordId": 469699,
+   "company": {
+    "id": 2653,
+    "name": "Oliver Suites Ltd",
+    "logoUrl": "https://cdn.goodlord.co/logos/img_6294903c035447.60703330_logo_img_file.png"
+   },
+   "address": {
+    "line1": "Flat 29",
+    "line2": "Capital East Apartments 21 Western Gateway",
+    "line3": "LONDON",
+    "postcode": "E16 1AS",
+    "country": "England",
+    "countryCode": null,
+    "countryCodeAlpha2": null
+   },
+   "isHmo": false,
+   "occupancyStatus": "occupied",
+   "monthlyRent": {
+    "currency": "GBP",
+    "amount": 250000
+   },
+   "archived": false
+  },
+  {
+   "id": 1538453,
+   "landlordId": 543036,
+   "company": {
+    "id": 2653,
+    "name": "Oliver Suites Ltd",
+    "logoUrl": "https://cdn.goodlord.co/logos/img_6294903c035447.60703330_logo_img_file.png"
+   },
+   "address": {
+    "line1": "Flat 66",
+    "line2": "Premier House 112 Station Road",
+    "line3": "EDGWARE",
+    "postcode": "HA8 7AF",
+    "country": "England",
+    "countryCode": null,
+    "countryCodeAlpha2": null
+   },
+   "isHmo": false,
+   "occupancyStatus": "vacant",
+   "monthlyRent": {
+    "currency": "GBP",
+    "amount": 0
+   },
+   "archived": false
+  }
+ ],
+ "actions": [
+  {
+   "type": "signTenancyAgreement",
+   "createdAt": "2026-12-17T07:11:43+00:00",
+   "tenancyId": 2808108,
+   "landlordId": 543036,
+   "companyId": 2653,
+   "property": {
+    "id": 1538453,
+    "address": {
+     "line1": "Flat 66",
+     "line2": "Premier House 112 Station Road",
+     "line3": "EDGWARE",
+     "postcode": "HA8 7AF",
+     "country": "England",
+     "countryCode": null,
+     "countryCodeAlpha2": null
+    }
+   }
+  }
+ ],
+ "blog": [
+  {
+   "title": "North East England emerges as rental hot spot as prices spike | Goodlord",
+   "url": "https://blog.goodlord.co/north-east-england-emerges-as-rental-hot-spot-as-prices-spike-goodlord",
+   "date": "2026-12-07T10:36:08+00:00"
+  },
+  {
+   "title": "Register Your Rental Property: Complete Guide for Letting Agents",
+   "url": "https://blog.goodlord.co/understanding-the-private-rented-sector-database",
+   "date": "2026-12-07T08:30:00+00:00"
+  },
+  {
+   "title": "When landlords ask you about Making Tax Digital, point them to Hammock",
+   "url": "https://blog.goodlord.co/goodlord-hammock-making-tax-digital",
+   "date": "2026-11-12T16:36:04+00:00"
+  }
+ ],
+ "property": {
+  "550730": {
+   "property": {
+    "id": 550730,
+    "companyId": 2653,
+    "company": {
+     "id": 2653,
+     "name": "Oliver Suites Ltd",
+     "logoUrl": "https://cdn.goodlord.co/logos/img_6294903c035447.60703330_logo_img_file.png"
+    },
+    "address": {
+     "line1": "Flat 29",
+     "line2": "Capital East Apartments 21 Western Gateway",
+     "line3": "LONDON",
+     "postcode": "E16 1AS",
+     "country": "England",
+     "countryCode": null,
+     "countryCodeAlpha2": null
+    },
+    "occupancyStatus": "occupied",
+    "managementLevel": "managedAndRentCollection",
+    "associatedLandlords": [],
+    "mostRecentTermsOfBusiness": null,
+    "isArchived": false,
+    "isHmo": false,
+    "bedrooms": null
+   },
+   "companySettings": {
+    "landlordBuildingsAndContentsInsuranceQuestionsEnabled": true,
+    "landlordSafetyDocumentUploadsEnabled": true,
+    "managementFeeVisibleToLandlordsOnHub": true,
+    "utilityManagementServiceMoveOutEnabled": true,
+    "utilityManagementServiceMoveOutCreationForLandlordsEnabled": true,
+    "landlordPrsDatabaseEnabled": false,
+    "landlordTenancyDetailsPageEnabled": false
+   },
+   "rentProtection": {
+    "agencyRentProtectionEnabled": true,
+    "coverage": [
+     {
+      "mostRecentPolicy": null,
+      "bedroom": null,
+      "hasOpenLandlordRequest": false,
+      "status": "noPolicies"
+     }
+    ]
+   },
+   "insurance": [
+    {
+     "type": "buildingsAndContentsInsurance",
+     "expiryDate": null
+    }
+   ],
+   "llbc": [
+    {
+     "propertyId": 550730,
+     "insuranceInPlace": false,
+     "expiryDate": null,
+     "noPolicyReason": null
+    }
+   ],
+   "safety": [
+    {
+     "type": "epc",
+     "expiresAt": "2031-08-24T00:00:00+00:00",
+     "hasDocument": true,
+     "status": "uploaded",
+     "addedAt": "2024-09-11T07:06:51+00:00"
+    },
+    {
+     "type": "gasSafety",
+     "expiresAt": null,
+     "hasDocument": false,
+     "status": "missing",
+     "addedAt": null
+    },
+    {
+     "type": "eicr",
+     "expiresAt": "2031-10-21T00:00:00+00:00",
+     "hasDocument": true,
+     "status": "uploaded",
+     "addedAt": "2026-10-23T09:53:55+00:00"
+    }
+   ],
+   "moves": {
+    "propertyMoves": []
+   },
+   "tenancies": [
+    {
+     "id": 928269,
+     "bedroom": null,
+     "startDate": "2022-12-28T00:00:00+00:00",
+     "endDate": "2023-12-27T00:00:00+00:00",
+     "rollingEndDate": "2023-12-27T00:00:00+00:00",
+     "monthlyRent": {
+      "currency": "GBP",
+      "amount": 250000
+     },
+     "managementLevel": "fullyManaged",
+     "type": "ast",
+     "status": "past",
+     "isAssuredTenancyTransition": false,
+     "canViewContract": true,
+     "hasReferencingReport": false,
+     "tenants": [
+      {
+       "id": 1588603,
+       "name": "Denis Chikanov",
+       "guarantor": null
+      },
+      {
+       "id": 1588650,
+       "name": "Aleksandra Gorskaia",
+       "guarantor": null
+      }
+     ],
+     "deposit": {
+      "type": "TRADITIONAL",
+      "amount": {
+       "currency": "GBP",
+       "amount": 288400
+      },
+      "provider": "DPS Custodial",
+      "holder": "Agent"
+     },
+     "documents": [
+      {
+       "type": "tenancyAgreement",
+       "status": "completed",
+       "completedDate": "2022-12-24T12:42:06+00:00",
+       "fileId": 4843013
+      },
+      {
+       "type": "offerNotice",
+       "status": "completed",
+       "completedDate": "2022-12-22T21:56:44+00:00",
+       "fileId": 4843001
+      }
+     ]
+    },
+    {
+     "id": 1295564,
+     "bedroom": null,
+     "startDate": "2023-12-28T00:00:00+00:00",
+     "endDate": "2024-12-27T00:00:00+00:00",
+     "rollingEndDate": "2024-12-27T00:00:00+00:00",
+     "monthlyRent": {
+      "currency": "GBP",
+      "amount": 250000
+     },
+     "managementLevel": "fullyManaged",
+     "type": "ast",
+     "status": "past",
+     "isAssuredTenancyTransition": false,
+     "canViewContract": true,
+     "hasReferencingReport": false,
+     "tenants": [
+      {
+       "id": 2207964,
+       "name": "Denis Chikanov",
+       "guarantor": null
+      },
+      {
+       "id": 2207965,
+       "name": "Aleksandra Gorskaia",
+       "guarantor": null
+      }
+     ],
+     "deposit": {
+      "type": "TRADITIONAL",
+      "amount": {
+       "currency": "GBP",
+       "amount": 288400
+      },
+      "provider": "DPS Custodial",
+      "holder": "Agent"
+     },
+     "documents": [
+      {
+       "type": "tenancyAgreement",
+       "status": "completed",
+       "completedDate": "2023-10-25T16:29:57+00:00",
+       "fileId": 5750448
+      }
+     ]
+    },
+    {
+     "id": 1747008,
+     "bedroom": null,
+     "startDate": "2024-12-28T00:00:00+00:00",
+     "endDate": "2025-12-27T00:00:00+00:00",
+     "rollingEndDate": "2025-12-27T00:00:00+00:00",
+     "monthlyRent": {
+      "currency": "GBP",
+      "amount": 250000
+     },
+     "managementLevel": "fullyManaged",
+     "type": "ast",
+     "status": "past",
+     "isAssuredTenancyTransition": false,
+     "canViewContract": true,
+     "hasReferencingReport": false,
+     "tenants": [
+      {
+       "id": 2948963,
+       "name": "Denis Chikanov",
+       "guarantor": null
+      },
+      {
+       "id": 2948964,
+       "name": "Aleksandra Gorskaia",
+       "guarantor": null
+      }
+     ],
+     "deposit": {
+      "type": "TRADITIONAL",
+      "amount": {
+       "currency": "GBP",
+       "amount": 288400
+      },
+      "provider": "DPS Custodial",
+      "holder": "Agent"
+     },
+     "documents": [
+      {
+       "type": "tenancyAgreement",
+       "status": "completed",
+       "completedDate": "2024-11-19T15:36:50+00:00",
+       "fileId": 6850528
+      }
+     ]
+    },
+    {
+     "id": 2230360,
+     "bedroom": null,
+     "startDate": "2025-12-28T00:00:00+00:00",
+     "endDate": null,
+     "rollingEndDate": null,
+     "monthlyRent": {
+      "currency": "GBP",
+      "amount": 250000
+     },
+     "managementLevel": "fullyManaged",
+     "type": "assured",
+     "status": "current",
+     "isAssuredTenancyTransition": true,
+     "canViewContract": true,
+     "hasReferencingReport": false,
+     "tenants": [
+      {
+       "id": 3732627,
+       "name": "Denis Chikanov",
+       "guarantor": null
+      },
+      {
+       "id": 3732628,
+       "name": "Aleksandra Gorskaia",
+       "guarantor": null
+      }
+     ],
+     "deposit": {
+      "type": "TRADITIONAL",
+      "amount": {
+       "currency": "GBP",
+       "amount": 288400
+      },
+      "provider": "DPS Custodial",
+      "holder": "Agent"
+     },
+     "documents": [
+      {
+       "type": "tenancyAgreement",
+       "status": "completed",
+       "completedDate": "2025-10-17T02:30:45+00:00",
+       "fileId": 8042820
+      }
+     ]
+    }
+   ],
+   "termsOfBusiness": []
+  },
+  "1538453": {
+   "property": {
+    "id": 1538453,
+    "companyId": 2653,
+    "company": {
+     "id": 2653,
+     "name": "Oliver Suites Ltd",
+     "logoUrl": "https://cdn.goodlord.co/logos/img_6294903c035447.60703330_logo_img_file.png"
+    },
+    "address": {
+     "line1": "Flat 66",
+     "line2": "Premier House 112 Station Road",
+     "line3": "EDGWARE",
+     "postcode": "HA8 7AF",
+     "country": "England",
+     "countryCode": null,
+     "countryCodeAlpha2": null
+    },
+    "occupancyStatus": "vacant",
+    "managementLevel": "managedAndRentCollection",
+    "associatedLandlords": [],
+    "mostRecentTermsOfBusiness": null,
+    "isArchived": false,
+    "isHmo": false,
+    "bedrooms": null
+   },
+   "companySettings": {
+    "landlordBuildingsAndContentsInsuranceQuestionsEnabled": true,
+    "landlordSafetyDocumentUploadsEnabled": true,
+    "managementFeeVisibleToLandlordsOnHub": true,
+    "utilityManagementServiceMoveOutEnabled": true,
+    "utilityManagementServiceMoveOutCreationForLandlordsEnabled": true,
+    "landlordPrsDatabaseEnabled": false,
+    "landlordTenancyDetailsPageEnabled": false
+   },
+   "rentProtection": {
+    "agencyRentProtectionEnabled": true,
+    "coverage": [
+     {
+      "mostRecentPolicy": null,
+      "bedroom": null,
+      "hasOpenLandlordRequest": false,
+      "status": "noPolicies"
+     }
+    ]
+   },
+   "insurance": [
+    {
+     "type": "buildingsAndContentsInsurance",
+     "expiryDate": null
+    }
+   ],
+   "llbc": [],
+   "safety": [
+    {
+     "type": "epc",
+     "expiresAt": null,
+     "hasDocument": false,
+     "status": "missing",
+     "addedAt": null
+    },
+    {
+     "type": "gasSafety",
+     "expiresAt": null,
+     "hasDocument": false,
+     "status": "missing",
+     "addedAt": null
+    },
+    {
+     "type": "eicr",
+     "expiresAt": null,
+     "hasDocument": false,
+     "status": "missing",
+     "addedAt": null
+    }
+   ],
+   "moves": {
+    "propertyMoves": []
+   },
+   "tenancies": [
+    {
+     "id": 2808108,
+     "bedroom": null,
+     "startDate": "2026-12-20T00:00:00+00:00",
+     "endDate": null,
+     "rollingEndDate": null,
+     "monthlyRent": {
+      "currency": "GBP",
+      "amount": 180000
+     },
+     "managementLevel": "fullyManaged",
+     "type": "assured",
+     "status": "openApplication",
+     "isAssuredTenancyTransition": false,
+     "canViewContract": false,
+     "hasReferencingReport": false,
+     "tenants": [
+      {
+       "id": 4696752,
+       "name": "Oliver Ng",
+       "guarantor": null
+      }
+     ],
+     "deposit": {
+      "type": "TRADITIONAL",
+      "amount": {
+       "currency": "GBP",
+       "amount": 207600
+      },
+      "provider": "DPS Custodial",
+      "holder": "Agent"
+     },
+     "documents": [
+      {
+       "type": "offerNotice",
+       "status": "completed",
+       "completedDate": "2026-12-17T07:46:49+00:00",
+       "fileId": 9536959
+      },
+      {
+       "type": "tenancyGuide",
+       "status": "completed",
+       "completedDate": "2026-12-17T07:46:52+00:00",
+       "fileId": 9536946
+      }
+     ]
+    }
+   ],
+   "termsOfBusiness": []
+  }
+ },
+ "me": {
+  "id": 469699,
+  "landlordIds": [
+   469699,
+   543036
+  ],
+  "name": "Lingyu Cai",
+  "firstName": "Lingyu",
+  "email": "redangel21@hotmail.com",
+  "phone": "07976735135"
+ }
+}

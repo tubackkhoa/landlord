@@ -1,0 +1,52 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Page, Card, Button } from '../components/ui';
+import { api, base } from '../lib/api';
+
+// Mirrors the "Add new landlord" form of the original app
+const SECTIONS = [
+  ['Landlord details', [['title', 'Title', ['', 'Mr', 'Mrs', 'Ms', 'Miss', 'Dr']], ['forename', 'First name'], ['middlename', 'Middle name(s) (optional)'], ['surname', 'Last name'],
+    ['greeting', 'Preferred email greeting'], ['fullname', 'Full name (displayed on contracts)'], ['phone', 'Phone (optional)'], ['email', 'Email', 'email'], ['dob', 'Date of birth (optional)', 'date']]],
+  ["Landlord's residential address", [['country', 'Country', ['United Kingdom', 'Other']], ['address1', 'Address line 1'], ['address2', 'Address line 2'], ['city', 'Town or city'], ['postcode', 'Postcode']]],
+  ['Landlord bank details', [['accountName', 'Account name'], ['accountNumber', 'Account number'], ['sortCode', 'Sort code']]],
+];
+
+export default function LandlordAdd() {
+  const nav = useNavigate();
+  const [v, setV] = useState({ isCompany: 'no', country: 'United Kingdom' });
+  const set = k => e => setV({ ...v, [k]: e.target.value });
+  const submit = async e => {
+    e.preventDefault();
+    const name = v.fullname || [v.forename, v.middlename, v.surname].filter(Boolean).join(' ');
+    const l = await api('/landlords', { method: 'POST', body: {
+      name, email: v.email, phone: v.phone || '', companyName: v.isCompany === 'yes' ? v.companyName : null, companyId: 2653,
+      address: { address1: v.address1, address2: v.address2, city: v.city, postcode: v.postcode },
+      aml: { amlCheck: null, supportsAml: true }, propertyIds: [],
+      detail: { contactDetails: { title: v.title, forename: v.forename, middlename: v.middlename, surname: v.surname, salutation: v.greeting }, bankAccount: { accountName: v.accountName, accountNumber: v.accountNumber, accountSortCode: v.sortCode } },
+    } });
+    nav(`${base}/landlords/${l.id}`);
+  };
+  return (
+    <Page title="Add new landlord">
+      <form onSubmit={submit}>
+        <Card>
+          <div className="form-grid">
+            <label>Is landlord a company?
+              <select className="input" value={v.isCompany} onChange={set('isCompany')}><option value="no">No</option><option value="yes">Yes</option></select></label>
+            {v.isCompany === 'yes' && <label>Company name<input className="input" value={v.companyName || ''} onChange={set('companyName')} /></label>}
+            {SECTIONS.map(([h, fields]) => [
+              <h3 key={h}>{h}</h3>,
+              ...fields.map(([k, label, t]) => (
+                <label key={k}>{label}
+                  {Array.isArray(t) ? <select className="input" value={v[k] || ''} onChange={set(k)}>{t.map(o => <option key={o} value={o}>{o || 'Choose…'}</option>)}</select>
+                    : <input className="input" type={t || 'text'} required={['forename', 'surname', 'email'].includes(k)} value={v[k] || ''} onChange={set(k)} />}
+                </label>
+              )),
+            ])}
+          </div>
+        </Card>
+        <div style={{ display: 'flex', gap: 10 }}><Button type="submit">Save landlord</Button><Button type="button" variant="ghost" onClick={() => nav(-1)}>Cancel</Button></div>
+      </form>
+    </Page>
+  );
+}
