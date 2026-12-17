@@ -1,4 +1,6 @@
 import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
 import { repo } from './db.js';
 import { seed } from './seed.js';
 import { authMiddleware, authRoutes, requireRole } from './auth.js';
@@ -97,6 +99,10 @@ app.get('/api/:resource/:id', (req, res) => { const r = repo.get(req.params.reso
 app.post('/api/:resource', (req, res) => res.status(201).json(repo.create(req.params.resource, req.body)));
 app.put('/api/:resource/:id', (req, res) => { const r = repo.update(req.params.resource, req.params.id, req.body); r ? res.json(r) : res.status(404).json({ error: 'not found' }); });
 app.delete('/api/:resource/:id', (req, res) => res.json({ ok: repo.remove(req.params.resource, req.params.id) }));
+
+// production: serve the built frontend (vite build -> dist/) from the same port
+const dist = path.resolve(import.meta.dirname, '../dist');
+if (fs.existsSync(dist)) app.use(express.static(dist));
 
 app.use((err, req, res, next) => res.status(err.status || 500).json({ error: err.message }));
 const PORT = process.env.PORT || 3001;
