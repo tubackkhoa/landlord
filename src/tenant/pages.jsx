@@ -163,18 +163,19 @@ export function Application() {
   const nav = useNavigate();
   const [i, setI] = useState(0);
   const [v, setV] = useState({});
-  useEffect(() => { if (me) setV({ ...me.status.yourDetails?.latestDetails, phoneNumber: me.tenant.contactDetails.phone, ...me.marketing }); }, [me]);
+  useEffect(() => { if (me) setV({ email: me.tenant.email, ...me.status.yourDetails?.latestDetails, phoneNumber: me.tenant.contactDetails.phone, marketing: { ...me.marketing } }); }, [me]);
   if (!me) return null;
   const [key, label] = APP_STEPS[i];
   const set = k => e => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const save = async () => {
     await api(`/tenant/application/${key}`, { method: 'PUT', body: v });
-    if (key === 'marketingPreferences') await api('/tenant/marketing', { method: 'PUT', body: { sms: !!v.sms, phone: !!v.phone, email: !!v.email } });
+    if (key === 'marketingPreferences') await api('/tenant/marketing', { method: 'PUT', body: { sms: !!v.marketing?.sms, phone: !!v.marketing?.phone, email: !!v.marketing?.email } });
     if (key === 'yourDetails' && v.phoneNumber) await api('/tenant/phone', { method: 'PUT', body: { phone: v.phoneNumber } });
     if (i < APP_STEPS.length - 1) setI(i + 1); else { reload(); nav(`/tenant-application-completed/${me.tenant.id}`); }
   };
   const inp = (k, l, type = 'text') => <label key={k}>{l}<input className="input" type={type} value={v[k] ?? ''} onChange={set(k)} /></label>;
   const chk = (k, l) => <label key={k} style={{ flexDirection: 'row', gap: 10 }}><input type="checkbox" checked={!!v[k]} onChange={set(k)} /> {l}</label>;
+  const mchk = (k, l) => <label key={k} style={{ flexDirection: 'row', gap: 10 }}><input type="checkbox" checked={!!v.marketing?.[k]} onChange={e => setV({ ...v, marketing: { ...v.marketing, [k]: e.target.checked } })} /> {l}</label>;
   return (
     <Page>
       <div className="steps">{APP_STEPS.map(([k, l], n) => <div key={k} className={n === i ? 'active' : ''}><span>{n + 1}</span>{l}</div>)}</div>
@@ -192,7 +193,7 @@ export function Application() {
           {key === 'metadata' && [chk('isStudent', 'I am a student'), chk('firstTimeRenting', 'This is my first time renting'), chk('utilitiesHelp', 'I would like help setting up my utilities'),
             <label key="pt">Property type<select className="input" value={v.propertyType || ''} onChange={set('propertyType')}>{['', 'Flat', 'House', 'Studio', 'Room'].map(o => <option key={o}>{o}</option>)}</select></label>,
             inp('bedrooms', 'Bedrooms', 'number')]}
-          {key === 'marketingPreferences' && [<p key="p" style={{ gridColumn: '1/-1' }}>How would you like to hear about offers relevant to your move?</p>, chk('email', 'Email'), chk('sms', 'SMS'), chk('phone', 'Phone')]}
+          {key === 'marketingPreferences' && [<p key="p" style={{ gridColumn: '1/-1' }}>How would you like to hear about offers relevant to your move?</p>, mchk('email', 'Email'), mchk('sms', 'SMS'), mchk('phone', 'Phone')]}
         </div>
         <p style={{ display: 'flex', gap: 10, marginTop: 20 }}>
           {i > 0 && <Button variant="ghost" onClick={() => setI(i - 1)}>Back</Button>}

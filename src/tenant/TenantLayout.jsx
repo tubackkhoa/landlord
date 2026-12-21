@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { FaHome, FaIdCard, FaThList, FaCog, FaCommentAlt, FaEnvelope, FaQuestionCircle } from 'react-icons/fa';
 import { useSession } from '../auth/session';
+import { useDrawer, MenuButton, NavBackdrop } from '../components/ui';
 
 export default function TenantLayout({ children }) {
   const { session } = useSession();
@@ -11,8 +12,10 @@ export default function TenantLayout({ children }) {
     [`/tenant/${t}/action-centre`, 'Action centre', FaThList],
     ['/settings', 'Settings', FaCog],
   ];
+  const drawer = useDrawer();
   return (
-    <div className="shell">
+    <div className={drawer.shell}>
+      <NavBackdrop drawer={drawer} />
       <aside className="sidebar" style={{ display: 'flex', flexDirection: 'column' }}>
         <nav style={{ marginTop: 0 }}>
           {NAV.map(([to, label, Icon, match]) => (
@@ -26,7 +29,7 @@ export default function TenantLayout({ children }) {
         </nav>
       </aside>
       <div className="main" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-        <header className="topbar" style={{ justifyContent: 'flex-end' }}><img src="/logo.png" alt="" className="avatar" /></header>
+        <header className="topbar" style={{ justifyContent: 'flex-end' }}><MenuButton drawer={drawer} /><img src="/logo.png" alt="" className="avatar" /></header>
         <main style={{ flex: 1 }}>{children ?? <Outlet />}</main>
         <footer className="tenant-footer">
           <div><small>powered by</small><div className="brand">goodlord</div></div>

@@ -179,3 +179,75 @@ select.input { background: #fff; }
 .ll-details { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 24px; margin-top: 12px; } .ll-details h4 { margin: 0 0 6px; }
 .ll-footer { text-align: center; padding: 30px 80px; font-size: 13px; color: #555; } .ll-footer a { font-size: 18px; color: #1b4f72; text-decoration: underline; }
 label.check { display: flex; gap: 8px; align-items: center; }
+
+/* ---------- responsive ---------- */
+.menu-btn { display: none; margin-right: auto; background: none; border: 0; font-size: 22px; padding: 8px; cursor: pointer; color: var(--text); }
+.nav-backdrop { display: none; }
+.modal { max-height: 90vh; overflow-y: auto; }
+.btn { white-space: nowrap; }
+.ll-company + .table-wrap td:not(:first-child), .ll-company + .table-wrap th:not(:first-child) { white-space: nowrap; }
+.grid > *, .ll-grid > *, .ll-overview > *, .hero > * { min-width: 0; } /* let wide tables scroll inside grid cells */
+
+@media (max-width: 1100px) {
+  .ll-grid, .ll-overview { grid-template-columns: 1fr; }
+  .grid.c3, .stat-cards, .ll-docs, .ll-details { grid-template-columns: 1fr 1fr; }
+  .page { padding: 32px 22px 70px; }
+  .ll-nps { flex-wrap: wrap; }
+}
+
+@media (max-width: 860px) {
+  /* sidebar becomes an off-canvas drawer opened from the topbar */
+  .menu-btn { display: inline-flex; }
+  .sidebar { position: fixed; left: 0; top: 0; z-index: 30; transform: translateX(-100%); transition: transform .2s ease; box-shadow: 4px 0 20px rgba(0,0,0,.25); }
+  .nav-open .sidebar { transform: none; }
+  .nav-open .nav-backdrop { display: block; position: fixed; inset: 0; background: rgba(20,24,33,.45); z-index: 25; }
+  .topbar { padding: 0 14px; gap: 10px; height: 58px; }
+  .topbar input { min-width: 0; font-size: 15px; }
+  .avatar { width: 36px; height: 36px; }
+  .gl-brand { font-size: 26px; }
+  .ll-nps { left: 0; }
+  .grid.c2, .grid.side, .hero, .form-grid, .ll-protect { grid-template-columns: 1fr; }
+  .hero .art { min-height: 120px; }
+}
+
+@media (max-width: 640px) {
+  body { font-size: 14.5px; }
+  h1, .ll-title, .detail-head h1 { font-size: 24px; }
+  h2 { font-size: 18px; }
+  .page { padding: 20px 14px 60px; }
+  .crumb { padding: 12px 16px; font-size: 14px; }
+  .card { padding: 16px; border-radius: 8px; }
+  .page-head { flex-wrap: wrap; align-items: flex-start; }
+  .grid.c3, .stat-cards, .ll-docs, .ll-details, .field { grid-template-columns: 1fr; }
+  .field { gap: 4px; }
+  .tabs { gap: 22px; overflow-x: auto; scrollbar-width: none; }
+  .tab { font-size: 16px; white-space: nowrap; }
+  .input { min-width: 0; width: 100%; }
+  .toolbar, .reminder, .alert, .ll-action, .ll-company, .ll-portfolio-head, .countdown, .steps, .person { flex-wrap: wrap; }
+  .ll-portfolio-head h2 { width: 100%; }
+  .ll-portfolio-head .input { width: auto; flex: 1; }
+  .reminder span { min-width: 60%; }
+  .steps div { min-width: 45%; }
+  th, td { padding: 12px 8px; }
+  .table-wrap table:has(th:nth-child(4)) { min-width: 640px; }
+  .progress { grid-template-columns: 1fr 1fr !important; gap: 12px; }
+  .tenant-steps { flex-wrap: wrap; justify-content: flex-start; gap: 12px; }
+  .tenant-step { gap: 12px; font-size: 16px; }
+  .tenant-footer { padding: 20px; grid-template-columns: 1fr; }
+  .ll-footer { padding: 20px; }
+  .ll-nps { padding: 12px 14px; gap: 10px; }
+  .ll-nps h3 { font-size: 16px; }
+  .ll-nps-scores { flex-wrap: wrap; gap: 5px; }
+  .ll-nps-scores button { width: 38px; height: 34px; font-size: 14px; }
+  .ll-nps-x { position: absolute; top: 8px; right: 10px; }
+  .ll-grid { padding-bottom: 190px; }
+  .ll-hammock { font-size: 32px; }
+  .auth-card { margin: 20px auto; padding: 18px; }
+  .auth-title { font-size: 24px; padding-bottom: 16px; margin-bottom: 20px; }
+  .auth-card p { font-size: 17px; }
+  .role-option { font-size: 18px; padding: 16px; gap: 14px; }
+  .auth-card .btn.block { font-size: 18px; padding: 14px; }
+  .modal { padding: 18px; }
+  /* inline flex rows in pages wrap instead of overflowing */
+  main [style*="display: flex"] { flex-wrap: wrap; }
+}

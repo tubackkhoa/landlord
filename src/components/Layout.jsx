@@ -3,7 +3,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import { FaHome, FaUsers, FaKey, FaHouseUser, FaIdCard, FaFire, FaUserCheck, FaShieldAlt, FaFileSignature, FaPoundSign, FaUserCog, FaStore, FaAddressCard, FaQuestionCircle, FaSearch } from 'react-icons/fa';
 import { base, useApi } from '../lib/api';
-import { Modal, Form } from './ui';
+import { Modal, Form, useDrawer, MenuButton, NavBackdrop } from './ui';
 import { api } from '../lib/api';
 
 const NAV = [
@@ -55,14 +55,17 @@ export default function Layout({ children }) {
   const [newLL, setNewLL] = useState(false);
   const [q, setQ] = useState('');
   const nav = useNavigate();
+  const drawer = useDrawer();
   return (
-    <div className="shell">
+    <div className={drawer.shell}>
+      <NavBackdrop drawer={drawer} />
       <aside className="sidebar">
         <button className="btn primary block" onClick={() => nav(`${base}/landlord/add`)}>New landlord</button>
         <nav>{NAV.map((n, i) => <NavEntry key={i} n={n} />)}</nav>
       </aside>
       <div className="main">
         <header className="topbar">
+          <MenuButton drawer={drawer} />
           <FaSearch className="muted" />
           <input placeholder="search properties, landlords, tenants" value={q} onChange={e => setQ(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && nav(`${base}/search?q=${encodeURIComponent(q)}`)} />

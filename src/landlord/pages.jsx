@@ -60,7 +60,7 @@ export function LandlordHubHome() {
                   <div><div style={{ fontSize: 18 }}>{c.name}</div><div className="muted">{s.propertyCount} Properties</div></div>
                   <div style={{ marginLeft: 'auto', textAlign: 'right' }}>Identity check<div><FaMinusCircle color="#666" /> {s.landlordIdentityCheck ? titleCase(s.landlordIdentityCheck.status) : 'Not requested'}</div></div>
                 </div>
-                <table className="table">
+                <div className="table-wrap"><table className="table">
                   <thead><tr><th>Property address</th><th>Status</th><th>Monthly rent</th><th /></tr></thead>
                   <tbody>{props.map(p => (
                     <tr key={p.id}>
@@ -71,7 +71,7 @@ export function LandlordHubHome() {
                     </tr>))}
                     {!props.length && <tr><td colSpan={4} className="muted">No properties match your search.</td></tr>}
                   </tbody>
-                </table>
+                </table></div>
               </Card>
             );
           })}
@@ -130,8 +130,8 @@ export function LandlordProperty() {
       <Tabs items={[['overview', 'Overview'], ['tenancies', 'Tenancies'], ['termsOfBusiness', 'Terms of Business'], ['utilities', 'Utilities']].map(([k, label]) => ({ to: `${b}/${k}`, label }))} />
       {tab === 'overview' && <PropertyOverview d={data} reload={reload} b={b} />}
       {tab === 'tenancies' && <PropertyTenancies d={data} />}
-      {tab === 'termsOfBusiness' && <Card><table className="table"><thead><tr>{['Service level', 'Status', 'Date created', 'Management fee', 'Fee frequency'].map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{data.termsOfBusiness.length ? data.termsOfBusiness.map((t, i) => <tr key={i}><td>{MGMT[t.serviceLevel] || t.serviceLevel}</td><td>{titleCase(t.status)}</td><td>{fmtDate(t.createdAt)}</td><td>{t.managementFee}</td><td>{t.feeFrequency}</td></tr>) : <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>No results found.</td></tr>}</tbody></table>
+      {tab === 'termsOfBusiness' && <Card><div className="table-wrap"><table className="table"><thead><tr>{['Service level', 'Status', 'Date created', 'Management fee', 'Fee frequency'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{data.termsOfBusiness.length ? data.termsOfBusiness.map((t, i) => <tr key={i}><td>{MGMT[t.serviceLevel] || t.serviceLevel}</td><td>{titleCase(t.status)}</td><td>{fmtDate(t.createdAt)}</td><td>{t.managementFee}</td><td>{t.feeFrequency}</td></tr>) : <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>No results found.</td></tr>}</tbody></table></div>
         <div className="muted" style={{ textAlign: 'right' }}>{data.termsOfBusiness.length ? `1 - ${data.termsOfBusiness.length}` : '0 - 0'} of {data.termsOfBusiness.length}</div></Card>}
       {tab === 'utilities' && <Card>{data.moves.propertyMoves.length ? data.moves.propertyMoves.map((m, i) => <div key={i} className="ll-box">{titleCase(m.type)} · {fmtDate(m.date)} · {titleCase(m.status)}</div>)
         : <p>Once all parties have signed a new tenancy agreement, a corresponding move in will automatically appear here.</p>}</Card>}

@@ -1,6 +1,7 @@
 // Core reusable UI primitives — every page is composed from these.
-import { useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { FaBars } from 'react-icons/fa';
 
 export const Page = ({ title, sub, actions, children, crumb }) => (
   <>
@@ -16,6 +17,16 @@ export const Page = ({ title, sub, actions, children, crumb }) => (
     </div>
   </>
 );
+
+// Mobile sidebar drawer shared by every account layout: closes itself on navigation.
+export function useDrawer() {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => setOpen(false), [pathname]);
+  return { open, toggle: () => setOpen(o => !o), close: () => setOpen(false), shell: 'shell' + (open ? ' nav-open' : '') };
+}
+export const MenuButton = ({ drawer }) => <button className="menu-btn" aria-label="Open menu" aria-expanded={drawer.open} onClick={drawer.toggle}><FaBars /></button>;
+export const NavBackdrop = ({ drawer }) => <div className="nav-backdrop" onClick={drawer.close} />;
 
 export const Card = ({ title, children, className = '', extra }) => (
   <section className={'card ' + className}>
