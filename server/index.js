@@ -116,5 +116,5 @@ const dist = path.resolve(import.meta.dirname, '../dist');
 if (fs.existsSync(dist)) app.use(express.static(dist));
 
 app.use((err, req, res, next) => res.status(err.status || 500).json({ error: err.message }));
-const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => console.log('API on http://localhost:' + PORT));
+const PORT = process.env.PORT || 3001; // production also sets HOST=127.0.0.1, so only the proxy can reach the app
+app.listen(PORT, process.env.HOST, () => console.log('API on http://localhost:' + PORT));

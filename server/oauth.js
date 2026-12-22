@@ -67,7 +67,7 @@ export function oauthRoutes(app) {
       res.setHeader('set-cookie', [clear, sessionCookie(req, createSession({ role: flow.role, email, provider: id }))]);
       res.redirect(`${site(req)}/#${flow.next || '/'}`);
     } catch (e) {
-      console.error(`${id} sign-in failed:`, e.message);
+      console.error(`${id} sign-in failed:`, e.message, e.cause?.code || e.cause?.message || '');
       fail('failed');
     }
   });

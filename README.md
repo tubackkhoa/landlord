@@ -73,7 +73,7 @@ To add a page, create a component, add a `<Route>` inside the right `RoleRoutes`
 
 Live at https://land.smartprop.ai.
 
-`npm run build`, then run `PORT=3001 node server/index.js`. A single process serves both the pages and the API.
+`npm run build`, then run `HOST=127.0.0.1 PORT=3001 node server/index.js`. A single process serves both the pages and the API.
 
 On the server, the app (`/home/landlord`) runs as the systemd service `landlord` on internal port 3001. Caddy listens on ports 80 and 443, handles HTTPS, and sends each domain to its own app. To add another website:
 
