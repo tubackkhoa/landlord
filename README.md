@@ -13,7 +13,7 @@ It has the three account types of the original. Each one only sees its own pages
 ## Signing in
 
 - **Tenants and landlords** use social login (Google, Facebook). The verified email address from the provider must match the email on a tenant or landlord record; anyone else is refused. Each person sees only their own data.
-- **Agents** choose "I'm an agent" and continue. There is no password for agents yet.
+- **Agents** sign in with the username and password set in `AGENT_USERNAME` and `AGENT_PASSWORD`. Agent sign-in is closed until both are set.
 
 To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
 
@@ -81,7 +81,7 @@ On the server, the app (`/home/landlord`) runs as the systemd service `landlord`
 2. Copy `/etc/caddy/sites/landlord.caddy` to `/etc/caddy/sites/<name>.caddy`, set the domain and port, and remove the old-IP redirect block.
 3. Point the domain's DNS at the server, then run `systemctl reload caddy`.
 
-Social login settings live in `/etc/landlord.env` (same names as `.env.example`), read by the `landlord` service.
+Sign-in settings live in `/etc/landlord.env` (same names as `.env.example`), read by the `landlord` service.
 
 To update this app, push to `main`, then:
 
@@ -109,4 +109,4 @@ The tools in `tools/` drive a signed-in Chrome over the DevTools protocol.
 
 ## Data warning
 
-`data/seed*.json` contains real personal data of landlords and tenants (names, emails, phone numbers, addresses). Agent sign-in has no password: anyone who can reach the app can open the agent account and see everyone's data. Keep the repository and any deployment private.
+`data/seed*.json` contains real personal data of landlords and tenants (names, emails, phone numbers, addresses). The agent account can see and change everyone's data, so give it a strong password. Keep the repository and any deployment private.

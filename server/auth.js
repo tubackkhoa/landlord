@@ -1,5 +1,5 @@
 // Sessions + sign-in. Tenants and landlords use social login (server/oauth.js) and are matched by verified
-// email to their records; agents still pick "I'm an agent". The cookie only holds a random token.
+// email to their records; agents use the username and password in AGENT_USERNAME / AGENT_PASSWORD. The cookie only holds a random token.
 import crypto from 'node:crypto';
 import { db, repo } from './db.js';
 import { oauthRoutes } from './oauth.js';
@@ -69,10 +69,14 @@ export function authRoutes(app) {
   oauthRoutes(app);
   app.get('/api/auth/me', (req, res) => res.json({ role: req.role, user: req.user }));
   app.post('/api/auth/login', (req, res) => {
-    const { role } = req.body || {};
+    const { role, username, password } = req.body || {};
     if (!ROLES.includes(role)) return res.status(400).json({ error: 'role must be agent, tenant or landlord' });
     if (role !== 'agent') return res.status(403).json({ error: `${role}s sign in with a social account` });
-    res.setHeader('set-cookie', sessionCookie(req, createSession({ role })));
+    const { AGENT_USERNAME, AGENT_PASSWORD } = process.env;
+    if (!AGENT_USERNAME || !AGENT_PASSWORD) return res.status(503).json({ error: "Agent sign-in hasn't been set up yet" });
+    const same = (a, b) => crypto.timingSafeEqual(Buffer.from(hash(String(a ?? ''))), Buffer.from(hash(b)));
+    if (![same(username, AGENT_USERNAME), same(password, AGENT_PASSWORD)].every(Boolean)) return res.status(401).json({ error: 'Wrong username or password' });
+    res.setHeader('set-cookie', sessionCookie(req, createSession({ role, provider: 'password' })));
     res.json({ role, user: userFor(role) });
   });
   app.post('/api/auth/logout', (req, res) => {
