@@ -15,16 +15,19 @@ export default function LandlordAdd() {
   const nav = useNavigate();
   const [v, setV] = useState({ isCompany: 'no', country: 'United Kingdom' });
   const set = k => e => setV({ ...v, [k]: e.target.value });
+  const [err, setErr] = useState('');
   const submit = async e => {
-    e.preventDefault();
+    e.preventDefault(); setErr('');
+    try {
     const name = v.fullname || [v.forename, v.middlename, v.surname].filter(Boolean).join(' ');
     const l = await api('/landlords', { method: 'POST', body: {
       name, email: v.email, phone: v.phone || '', companyName: v.isCompany === 'yes' ? v.companyName : null, companyId: 2653,
-      address: { address1: v.address1, address2: v.address2, city: v.city, postcode: v.postcode },
+      address: { address1: v.address1, address2: v.address2, city: v.city, postcode: v.postcode, country: v.country },
       aml: { amlCheck: null, supportsAml: true }, propertyIds: [],
-      detail: { contactDetails: { title: v.title, forename: v.forename, middlename: v.middlename, surname: v.surname, salutation: v.greeting }, bankAccount: { accountName: v.accountName, accountNumber: v.accountNumber, accountSortCode: v.sortCode } },
+      detail: { contactDetails: { title: v.title, forename: v.forename, middlename: v.middlename, surname: v.surname, salutation: v.greeting }, dateOfBirth: v.dob || null, bankAccount: { accountName: v.accountName, accountNumber: v.accountNumber, accountSortCode: v.sortCode } },
     } });
     nav(`${base}/landlords/${l.id}`);
+    } catch (x) { setErr(x.message); }
   };
   return (
     <Page title="Add new landlord">
@@ -45,6 +48,7 @@ export default function LandlordAdd() {
             ])}
           </div>
         </Card>
+        {err && <p className="error" role="alert">{err}</p>}
         <div style={{ display: 'flex', gap: 10 }}><Button type="submit">Save landlord</Button><Button type="button" variant="ghost" onClick={() => nav(-1)}>Cancel</Button></div>
       </form>
     </Page>

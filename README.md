@@ -10,7 +10,14 @@ It has the three account types of the original. Each one only sees its own pages
 | Tenant | `#/tenant_home` | Tenancy overview and documents, action centre, application wizard, broadband offers, guarantor request, settings |
 | Landlord | `#/landlord-hub/home` | Action centre (sign rental contract), property portfolio, property detail (overview, tenancies, terms of business, utilities), insurance and certificate uploads, settings |
 
-The sign-in page lets you choose an account type. There are no passwords: each account type signs in as the demo user captured for it.
+## Signing in
+
+- **Tenants and landlords** use social login (Google, Facebook). The verified email address from the provider must match the email on a tenant or landlord record; anyone else is refused. Each person sees only their own data.
+- **Agents** choose "I'm an agent" and continue. There is no password for agents yet.
+
+To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
+
+To test locally without a provider, `node tools/dev-session.mjs tenant <email>` prints a session cookie for your local database.
 
 ## Stack
 
@@ -40,7 +47,10 @@ Open http://localhost:5173 and pick an account type. The database is created and
 ```
 server/
   index.js            Express app: auth, agent API, generic CRUD (/api/:resource), serves dist/
-  auth.js             Role cookie (gl_role), requireRole guard, /api/auth/login|logout|me
+  auth.js             Sessions, matching people to records by email, requireRole guard, /api/auth/*
+  oauth.js            Social login providers and callback
+  crud.js             Create/update/delete rules, record links and property documents (agent API)
+  crud-tenancy.js     Builds the tenancy document from simple form fields
   db.js               SQLite document store (one table per resource + kv table)
   seed.js             Loads data/seed.json (agent) and data/seed-<role>.json
   routes/tenant.js    /api/tenant/*   (tenant only)
@@ -61,9 +71,19 @@ To add a page, create a component, add a `<Route>` inside the right `RoleRoutes`
 
 ## Production
 
-`npm run build`, then run `PORT=80 node server/index.js`. A single process serves both the pages and the API.
+Live at https://land.smartprop.ai.
 
-The current server (`/home/landlord`) runs as a systemd service. To update it, push to `main`, then:
+`npm run build`, then run `PORT=3001 node server/index.js`. A single process serves both the pages and the API.
+
+On the server, the app (`/home/landlord`) runs as the systemd service `landlord` on internal port 3001. Caddy listens on ports 80 and 443, handles HTTPS, and sends each domain to its own app. To add another website:
+
+1. Run it on its own internal port.
+2. Copy `/etc/caddy/sites/landlord.caddy` to `/etc/caddy/sites/<name>.caddy`, set the domain and port, and remove the old-IP redirect block.
+3. Point the domain's DNS at the server, then run `systemctl reload caddy`.
+
+Social login settings live in `/etc/landlord.env` (same names as `.env.example`), read by the `landlord` service.
+
+To update this app, push to `main`, then:
 
 ```bash
 npm run build
@@ -89,4 +109,4 @@ The tools in `tools/` drive a signed-in Chrome over the DevTools protocol.
 
 ## Data warning
 
-`data/seed*.json` contains real personal data of landlords and tenants (names, emails, phone numbers, addresses). There is no real authentication: anyone who can reach the app can open every account type. Keep the repository and any deployment private.
+`data/seed*.json` contains real personal data of landlords and tenants (names, emails, phone numbers, addresses). Agent sign-in has no password: anyone who can reach the app can open the agent account and see everyone's data. Keep the repository and any deployment private.

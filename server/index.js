@@ -4,13 +4,16 @@ import path from 'node:path';
 import { repo } from './db.js';
 import { seed } from './seed.js';
 import { authMiddleware, authRoutes, requireRole } from './auth.js';
+import { crudRoutes, CLAIM_STATUS } from './crud.js';
 import tenantRoutes from './routes/tenant.js';
 import landlordRoutes from './routes/landlord.js';
 
 seed();
 const app = express();
-app.use(express.json({ limit: '5mb' }));
+app.set('trust proxy', 'loopback'); // behind Caddy: req.secure / req.protocol follow X-Forwarded-Proto
 app.use(authMiddleware);
+const smallBody = express.json({ limit: '100kb' }), uploadBody = express.json({ limit: '15mb' }); // uploads only once signed in
+app.use((req, res, next) => (req.role ? uploadBody : smallBody)(req, res, next));
 authRoutes(app);
 app.use('/api/tenant', requireRole('tenant'), tenantRoutes);
 app.use('/api/landlord', requireRole('landlord'), landlordRoutes);
@@ -20,24 +23,25 @@ app.use('/api', requireRole('agent'));
 // ---- Aggregates (mirrors goodlord /agent-home/* endpoints) ----
 app.get('/api/session', (req, res) => res.json(repo.kvGet('session')));
 app.get('/api/kv/:key', (req, res) => res.json(repo.kvGet(req.params.key)));
-app.put('/api/kv/:key', (req, res) => { repo.kvSet(req.params.key, { ...(repo.kvGet(req.params.key) || {}), ...req.body }); res.json(repo.kvGet(req.params.key)); });
+app.put('/api/kv/company', (req, res) => {
+  const pick = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => ['name', 'registeredName', 'phone', 'email', 'tenancyContactEmail', 'address', 'bankAccount'].includes(k)));
+  const cur = repo.kvGet('company') || {}; if ('name' in pick && !pick.name?.trim()) return res.status(400).json({ error: 'Company name is required' });
+  repo.kvSet('company', { ...cur, ...pick, address: { ...cur.address, ...pick.address }, bankAccount: { ...cur.bankAccount, ...pick.bankAccount } }); res.json(repo.kvGet('company'));
+});
 
 app.get('/api/dashboard', (req, res) => {
-  const ts = repo.all('tenancies');
+  const ts = repo.all('tenancies').sort((a, b) => a.tenancy.startDate.localeCompare(b.tenancy.startDate));
   const open = ts.filter(t => t.tenancy.stage !== 6); // 6 = complete
-  const byStage = s => open.filter(t => t.tenancy.stage === s);
-  const in60 = Date.now() + 60 * 864e5;
+  const byStage = (...s) => open.filter(t => s.includes(t.tenancy.stage));
+  const in60 = Date.now() + 60 * 864e5, certs = certStats();
+  const renewals = open.filter(t => t.tenancy.isRenewal).length;
   res.json({
     statistics: repo.kvGet('statistics'),
-    certStats: repo.kvGet('cert_stats'),
+    certStats: { expiredCertificatesCount: certs.expired || 0, expiringCertificatesCount: certs.expiring || 0 },
     endingSoon: ts.filter(t => t.tenancy.tenancyEndDate && new Date(t.tenancy.tenancyEndDate) <= in60 && new Date(t.tenancy.tenancyEndDate) >= Date.now()).length,
-    counts: repo.kvGet('tenancy_counts'),
-    // real stage lists captured from /agent-home/tenancy-list/* (fallback: derived from stage numbers)
-    stages: {
-      drafts: repo.kvGet('tl_drafts') || byStage(1), signup: repo.kvGet('tl_signup') || byStage(2),
-      referencing: repo.kvGet('tl_referencing') || byStage(3), finalSigning: repo.kvGet('tl_final') || byStage(5),
-      guarantors: repo.kvGet('tl_guarantors') || [],
-    },
+    counts: { all: open.length, renewals, nonRenewals: open.length - renewals },
+    stages: { drafts: byStage(1), signup: byStage(2), referencing: byStage(3, 4), finalSigning: byStage(5, 7),
+      guarantors: ts.filter(t => (t.tenancy.tenants || []).some(x => x.needsGuarantor && (x.guarantor ? x.guarantor.stage <= 3 : t.tenancy.stage !== 6))) },
     totals: { landlords: repo.count('landlords'), properties: repo.count('properties'), tenancies: ts.length, moves: repo.count('moves') },
   });
 });
@@ -74,31 +78,38 @@ app.get('/api/rent-protection/summary', (req, res) => {
   // prefer the platform's own figure (its denominator isn't derivable from captured data)
   res.json({ coverage: repo.kvGet('statistics')?.rpiActiveInsurancePercentage ?? (props.length ? (100 * props.filter(p => covered.has(p.id)).length / props.length) : 0),
     statuses: repo.all('policies').reduce((a, x) => ({ ...a, [x.policyStatus]: (a[x.policyStatus] || 0) + 1 }), {}),
-    claims: repo.count('claims'), products: repo.kvGet('landlord_products') || [] });
+    claims: repo.count('claims'), claimStatuses: Object.fromEntries(CLAIM_STATUS.map(k => [k, repo.all('claims').filter(c => c.status === k).length])), products: repo.kvGet('landlord_products') || [] });
 });
-app.get('/api/certificates-stats', (req, res) => {
+function certStats() {
   const now = Date.now(), in30 = now + 30 * 864e5; const all = repo.all('certificates');
   const st = c => !c.certificateExpiresAt ? 'missing' : new Date(c.certificateExpiresAt) < now ? 'expired' : new Date(c.certificateExpiresAt) < in30 ? 'expiring' : 'ok';
   const c = all.reduce((a, x) => ({ ...a, [st(x)]: (a[st(x)] || 0) + 1 }), {});
-  res.json({ ...c, propertiesMissing: new Set(all.filter(x => st(x) === 'missing').map(x => x.propertyId)).size });
+  return { ...c, propertiesMissing: new Set(all.filter(x => st(x) === 'missing').map(x => x.propertyId)).size };
+}
+app.get('/api/certificates-stats', (req, res) => res.json(certStats()));
+// Landlord price per rent protection product (pounds, empty = not set)
+app.put('/api/rent-protection/products/:i/price', (req, res) => {
+  const list = repo.kvGet('landlord_products') || [], p = list[req.params.i], v = req.body?.price;
+  if (!p) return res.status(404).json({ error: 'not found' });
+  if (v !== '' && v != null && !(+v >= 0)) return res.status(400).json({ error: 'Price must be a number' });
+  p.price = v === '' || v == null ? null : { currency: 'GBP', amount: Math.round(v * 100) };
+  repo.kvSet('landlord_products', list); res.json(p);
 });
+const sendCsv = (res, name, rows) => {
+  const cell = v => { v = String(v ?? ''); if (/^[=+@\-]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; }; // ' stops spreadsheets running text as a formula
+  res.setHeader('content-type', 'text/csv; charset=utf-8'); res.setHeader('content-disposition', `attachment; filename=${name}`); res.send(rows.map(r => r.map(cell).join(',')).join('\n'));
+};
+app.get('/api/export/claims.csv', (req, res) => sendCsv(res, 'claims.csv', [['claim_id', 'policy', 'property', 'claim_date', 'status', 'rent_schedule', 'amount', 'notes'],
+  ...repo.all('claims').map(c => [c.id, c.policyReference, c.address, c.date, c.status, c.rentSchedule, c.amount, c.notes])]));
 // CSV export of tenancy + property data (Manage branch > Export data)
 app.get('/api/export/tenancies.csv', (req, res) => {
   const rows = repo.all('tenancies').map(t => [t.id, t.tenancy.type, t.tenancy.startDate, t.tenancy.endDate || '', t.tenancy.stage, Object.values(t.property.address).filter(Boolean).join(' '),
     (t.detail?.tenants || []).map(x => x.contactDetails?.fullname).join('; '), (t.detail?.main?.monthlyRentalAmount?.amount ?? 0) / 100]);
-  const csv = [['tenancy_id', 'type', 'start', 'end', 'stage', 'property', 'tenants', 'monthly_rent'], ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-  res.setHeader('content-type', 'text/csv'); res.setHeader('content-disposition', 'attachment; filename=tenancies.csv'); res.send(csv);
+  sendCsv(res, 'tenancies.csv', [['tenancy_id', 'type', 'start', 'end', 'stage', 'property', 'tenants', 'monthly_rent'], ...rows]);
 });
 
-// ---- Generic CRUD for every resource ----
-app.get('/api/:resource', (req, res) => {
-  const { q, limit, offset, sort, ...where } = req.query;
-  res.json(repo.list(req.params.resource, { q, limit, offset, sort, where }));
-});
-app.get('/api/:resource/:id', (req, res) => { const r = repo.get(req.params.resource, req.params.id); r ? res.json(r) : res.status(404).json({ error: 'not found' }); });
-app.post('/api/:resource', (req, res) => res.status(201).json(repo.create(req.params.resource, req.body)));
-app.put('/api/:resource/:id', (req, res) => { const r = repo.update(req.params.resource, req.params.id, req.body); r ? res.json(r) : res.status(404).json({ error: 'not found' }); });
-app.delete('/api/:resource/:id', (req, res) => res.json({ ok: repo.remove(req.params.resource, req.params.id) }));
+// ---- CRUD for every resource + documents (rules in crud.js) ----
+crudRoutes(app);
 
 // production: serve the built frontend (vite build -> dist/) from the same port
 const dist = path.resolve(import.meta.dirname, '../dist');

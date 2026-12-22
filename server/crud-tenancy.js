@@ -1,0 +1,94 @@
+// Tenancy documents repeat the same facts in several places (tenancy, property, detail.main, detail.tenants).
+// Clients send simple fields; this builds or updates every copy:
+//   { propertyId, type, startDate, endDate, tenancyEndDate, stage, monthlyRent, deposit, depositProvider, isRenewal,
+//     tenants: [{ id?, title, forename, surname, email, phone, needsGuarantor }] }      (money in pounds)
+import { db, repo } from './db.js';
+import { fail, isEmail, lineAddr, validDate } from './crud.js';
+
+const FIELDS = ['propertyId', 'type', 'startDate', 'endDate', 'tenancyEndDate', 'stage', 'monthlyRent', 'deposit', 'depositProvider', 'isRenewal', 'tenants'];
+const LEVEL = { MANAGED_AND_RENT_COLLECTION: 'managed-and-rent-collection', LET: 'let-only', RENT_COLLECTION: 'rent-collection' };
+const TENANT_STAGE = { 1: 1, 2: 2, 3: 4, 4: 4, 5: 5, 7: 7, 6: 7 };
+const ORDER = [1, 2, 3, 4, 5, 7, 6]; // draft, sign up, referencing x2, final signing, ready to execute, complete
+const gbp = n => ({ currency: 'GBP', amount: Math.round(n * 100) });
+const num = (v, label) => { if (v === '' || v == null || !(+v >= 0)) fail(400, `${label} must be a number`); return +v; };
+const ordinal = n => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
+
+function progress(stage) {
+  const at = ORDER.indexOf(stage);
+  const step = (from, until, statusReason) => ({ isApplicable: true, status: at >= ORDER.indexOf(until) ? 'complete' : at >= ORDER.indexOf(from) ? 'in-progress' : 'not-started', statusReason: at >= ORDER.indexOf(until) ? null : statusReason });
+  return { tenantSignUp: step(1, 3, stage === 1 ? 'notSent' : 'waitingForTenants'), landlordOffer: { isApplicable: false }, referencing: step(3, 5, 'inProgress'), deposit: { isApplicable: false }, finalSigning: step(5, 7, 'waitingForSignatures'), execute: step(7, 6, 'readyToExecute') };
+}
+const nextTenantId = () => repo.nextId('tenant', db.prepare(`SELECT max(json_extract(j.value, '$.id')) n FROM tenancies t, json_each(t.data, '$.detail.tenants') j`).get().n || 0);
+
+function buildTenants(list, prev, { rent, deposit, stage, stageChanged }) {
+  if (!Array.isArray(list)) fail(400, 'Tenants must be a list');
+  const emails = new Set();
+  return list.map((t, i) => {
+    const old = t.id != null ? prev.find(x => x.id === +t.id) || fail(400, `Tenant ${t.id} is not on this tenancy`) : null;
+    const o = old?.contactDetails || {};
+    const forename = (t.forename ?? o.forename ?? '').trim(), surname = (t.surname ?? o.surname ?? '').trim(), email = (t.email ?? old?.email ?? '').trim();
+    if (!forename || !surname) fail(400, `Tenant ${i + 1}: first and last name are required`);
+    if (!isEmail(email)) fail(400, `Tenant ${i + 1}: a valid email is required`);
+    if (emails.has(email.toLowerCase())) fail(400, `Two tenants have the email ${email}`); emails.add(email.toLowerCase());
+    const renamed = forename !== o.forename || surname !== o.surname; const middlename = o.middlename || '';
+    const fullname = renamed ? [forename, middlename, surname].filter(Boolean).join(' ') : o.fullname;
+    const done = stage === 6 || stage === 7;
+    return {
+      holdingDeposit: 0, created: new Date().toISOString(), dob: null, payment: {}, state: { status: null, products: [] }, accountCreated: false, referencing: { required: true, product: null, sections: null }, isStudent: false, guarantor: null, companyName: null, balanceToPay: 0,
+      ...old, id: old?.id ?? nextTenantId(), email, rent, securityDeposit: deposit, needsGuarantor: t.needsGuarantor != null ? !!t.needsGuarantor : old?.needsGuarantor ?? false,
+      stage: !old || stageChanged ? TENANT_STAGE[stage] : old.stage, allSigned: !old || stageChanged ? done : old.allSigned,
+      contactDetails: { ...o, title: t.title ?? o.title ?? '', forename, middlename, surname, salutation: renamed ? fullname : o.salutation, fullname, phone: (t.phone ?? o.phone ?? '').trim(), address: o.address || {} },
+    };
+  });
+}
+
+export function buildTenancy(b, prev, prop) {
+  if (!FIELDS.some(k => k in b)) fail(400, `Send at least one of: ${FIELDS.join(', ')}`);
+  const pt = prev?.tenancy || {}, pd = prev?.detail || {}, pm = pd.main || {};
+  const day = v => v?.slice(0, 10) || null;
+  const pick = (k, old) => (k in b ? b[k] : old);
+  const startDate = day(validDate(pick('startDate', pt.startDate), 'Start date')) || fail(400, 'Start date is required');
+  const endDate = day(validDate(pick('endDate', pt.endDate), 'End date')), tenancyEndDate = day(validDate(pick('tenancyEndDate', pt.tenancyEndDate), 'Tenancy end date'));
+  if (('startDate' in b || 'endDate' in b || 'tenancyEndDate' in b) && [endDate, tenancyEndDate].some(d => d && d <= startDate)) fail(400, 'End date must be after the start date');
+  const type = pick('type', pt.type || 'ASSURED'); if (!['AST', 'ASSURED'].includes(type)) fail(400, 'Type must be AST or ASSURED');
+  const stage = +pick('stage', pt.stage || 1); if (!ORDER.includes(stage)) fail(400, 'Stage is not valid');
+  const stageChanged = stage !== pt.stage;
+  const oldRent = pm.monthlyRentalAmount ? pm.monthlyRentalAmount.amount / 100 : null;
+  const rent = 'monthlyRent' in b || !prev ? num(b.monthlyRent, 'Monthly rent') : oldRent;
+  const deposit = 'deposit' in b ? num(b.deposit || 0, 'Deposit') : pd.deposit?.amount ?? 0;
+  const oldTenants = pd.tenants || [];
+  const touched = !prev || 'tenants' in b || stageChanged || 'monthlyRent' in b || 'deposit' in b;
+  const list = 'tenants' in b ? b.tenants : oldTenants.map(t => ({ id: t.id }));
+  const tenants = !touched ? oldTenants : 'tenants' in b || !prev
+    ? buildTenants(list || [], oldTenants, { rent, deposit, stage, stageChanged })
+    : oldTenants.map(t => ({ ...t, ...('monthlyRent' in b && { rent }), ...('deposit' in b && { securityDeposit: deposit }), ...(stageChanged && { stage: TENANT_STAGE[stage], allSigned: stage === 6 || stage === 7 }) }));
+  if (stage !== 1 && !tenants.length && (!prev || 'tenants' in b || stageChanged) && !(prev && !oldTenants.length && pt.tenants?.length)) fail(400, 'Add at least one tenant before moving past draft');
+  const moved = !prev || prev.property.id !== prop.id, address = lineAddr(prop.address);
+  const signed = stage === 6 || stage === 7;
+  const serviceLevel = moved ? LEVEL[prop.serviceLevel] : pt.serviceLevel;
+  return {
+    ...prev,
+    tenancy: {
+      companyId: 2653, isRenewal: false, ums: { enabled: true, moveOutExistsWithinWindow: false, canCreateMoveOut: false }, landlordSigningContract: true, offerLetter: { enabled: false, signed: false }, moveInMoniesPaymentMethod: 'external', room: null, isAssuredTenancyTransition: false,
+      ...pt, type, startDate, endDate, tenancyEndDate, stage, serviceLevel, isRenewal: !!pick('isRenewal', pt.isRenewal),
+      contractSignedByLandlord: stageChanged ? signed : pt.contractSignedByLandlord,
+      landlords: moved ? (prop.landlordIds || []).map(() => ({ signed })) : stageChanged ? (pt.landlords || []).map(l => ({ ...l, signed })) : pt.landlords,
+      tenants: !touched || (!tenants.length && pt.tenants?.length) ? pt.tenants : tenants.map(t => ({ stage: t.stage, needsGuarantor: t.needsGuarantor, guarantor: t.guarantor, moveInMoniesStatus: 'notApplicable' })),
+    },
+    property: moved ? { address: { ...prop.address }, id: prop.id, url: `/api/v2/company/2653/property/${prop.id}`, companyId: 2653, archived: !!prop.archived, companyName: 'Oliver Suites Ltd', lastTenancyId: null, lastTenancy: null, score: null } : prev.property,
+    detail: {
+      ...pd,
+      main: {
+        specialConditions: [], additionalClauses: [], customClauses: [], petsAllowed: false, holdingDepositTotalAmount: gbp(0), rentCollection: { enabled: false }, rentProtection: { eligible: true }, standingOrderReference: `T${prop.id}`,
+        ...pm, startDate, rollingEndDate: endDate, tenancyType: type, tenancyStage: stage, isRenewal: !!pick('isRenewal', pt.isRenewal),
+        ...(rent != null && { monthlyRentalAmount: gbp(rent), annualRentalAmount: gbp(rent * 12) }),
+        ...(('startDate' in b && startDate !== day(pt.startDate)) || !prev || 'monthlyRent' in b ? { rentDetails: { paymentFrequency: 'every-calendar-month', week: null, dayOfWeek: null, dayOfMonth: ordinal(+startDate.slice(8)), ...('startDate' in b ? {} : pm.rentDetails), amount: gbp(rent ?? 0) } } : {}),
+        ...(moved && { address, propertyId: prop.id, primaryLandlordId: prop.landlordIds?.[0] ?? null, serviceLevelType: { MANAGED_AND_RENT_COLLECTION: 'fully-managed', LET: 'let-only', RENT_COLLECTION: 'rent-collection' }[prop.serviceLevel] }),
+        ...(touched && (tenants.length || !prev || 'tenants' in b) && { tenants: tenants.map(t => ({ id: t.id, name: t.contactDetails.fullname, email: t.email })) }),
+      },
+      tenants,
+      deposit: { type: 'TRADITIONAL', holder: 'Agent', provider: 'DPS Custodial', registeredDate: null, ...pd.deposit, amount: deposit, ...(b.depositProvider && { provider: b.depositProvider }) },
+      progress: stageChanged || !pd.progress ? progress(stage) : pd.progress,
+    },
+  };
+}

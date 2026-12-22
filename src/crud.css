@@ -1,0 +1,14 @@
+.row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+
+.link { background: none; border: 0; padding: 0; font: inherit; color: var(--navy); text-decoration: underline; cursor: pointer; }
+.modal.wide { width: 760px; }
+.checklist { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+.checklist .check, .form .check { flex-direction: row; font-weight: 400; }
+textarea.input { resize: vertical; }
+.form-grid .wide { grid-column: 1 / -1; }
+.tenant-row { border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: grid; grid-template-columns: 90px 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.tenant-row .input, .form-grid .input, .form .input { min-width: 0; width: 100%; }
+.tenant-row .foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.tenant-row .full { grid-column: 1 / -1; }
+.stat-card.on { box-shadow: 0 0 0 2px var(--teal); }
+@media (max-width: 640px) { .tenant-row { grid-template-columns: 1fr; } }

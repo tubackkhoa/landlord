@@ -251,3 +251,8 @@ label.check { display: flex; gap: 8px; align-items: center; }
   /* inline flex rows in pages wrap instead of overflowing */
   main [style*="display: flex"] { flex-wrap: wrap; }
 }
+
+/* ---------- social sign-in ---------- */
+.social-btn { display: flex; align-items: center; justify-content: center; gap: 12px; text-decoration: none; }
+.social-btn:hover { background: #f7fafc; }
+.auth-card .social-note { font-size: 15px; margin-top: 16px; text-align: center; }

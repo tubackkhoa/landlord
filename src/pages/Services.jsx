@@ -2,18 +2,22 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Page, ResourceTable, Badge, Tabs, Button, Card, DataTable } from '../components/ui';
 import { api, base, addr, fmtDate, useApi } from '../lib/api';
+import { useCrud, actionsCol } from '../components/crud';
 
 export function Applications() {
   const nav = useNavigate();
+  const crud = useCrud(), [n, setN] = useState(0);
   return (
-    <Page title="Applications">
-      <ResourceTable resource="applications" onRowClick={r => nav(`${base}/agent_manage_property/${r.propertyId}/applications`)} columns={[
+    <Page title="Applications" actions={<Button onClick={() => crud.add('applications')}>Send form</Button>}>
+      {crud.ui}
+      <ResourceTable resource="applications" version={crud.version + n} onRowClick={r => nav(`${base}/agent_manage_property/${r.propertyId}/applications`)} columns={[
         { key: 'a', title: 'Applicant', render: r => <><div>{r.applicantName}</div><div className="sub">{r.applicantEmail}</div></> },
         { key: 'p', title: 'Property address', render: r => addr(r.propertyAddress) },
         { key: 'd', title: 'Date sent', render: r => fmtDate(r.dateFormSent) },
         { key: 's', title: 'Status', render: r => r.applicationIsComplete ? 'Completed' : 'Pending' },
         { key: 'ai', title: 'AI score', render: r => r.analysis?.score ?? '-' },
-        { key: 'x', title: 'Application', render: r => <Button variant="ghost" className="btn ghost sm" onClick={async e => { e.stopPropagation(); await api(`/applications/${r.id}`, { method: 'PUT', body: { status: r.status === 'archived' ? 'active' : 'archived' } }); location.reload(); }}>{r.status === 'archived' ? 'Unarchive' : 'Archive'}</Button> },
+        { key: 'x', title: 'Application', render: r => <Button variant="ghost" className="btn ghost sm" onClick={async e => { e.stopPropagation(); await api(`/applications/${r.id}`, { method: 'PUT', body: { status: r.status === 'archived' ? 'active' : 'archived' } }); setN(n + 1); }}>{r.status === 'archived' ? 'Unarchive' : 'Archive'}</Button> },
+        actionsCol(crud, 'applications'),
       ]} />
     </Page>
   );
@@ -21,16 +25,18 @@ export function Applications() {
 
 export function Utilities() {
   const nav = useNavigate();
+  const crud = useCrud();
   return (
-    <Page title="Utility management dashboard">
+    <Page title="Utility management dashboard" actions={<Button onClick={() => crud.add('moves')}>Add a move</Button>}>
+      {crud.ui}
       <h2 style={{ marginBottom: 14 }}>All moves</h2>
-      <ResourceTable resource="moves" params={{ sort: '-moveDate' }} onRowClick={r => nav(`${base}/agent_manage_property/${r.propertyId}/utilities`)} columns={[
+      <ResourceTable resource="moves" version={crud.version} params={{ sort: '-moveDate' }} onRowClick={r => nav(`${base}/agent_manage_property/${r.propertyId}/utilities`)} columns={[
         { key: 'p', title: 'Property', render: r => addr(r.propertyAddress) },
         { key: 't', title: 'Move type', render: r => r.type === 'move-in' ? 'Move in' : 'Move out' },
         { key: 'd', title: 'Date of move', render: r => fmtDate(r.moveDate) },
         { key: 's', title: 'Utility status', render: r => <span>{r.utilityMoves.map(u => <Badge key={u.id} tone={u.status === 'succeeded' ? 'green' : u.status === 'failed' ? 'red' : 'grey'}>{u.type}</Badge>)}</span> },
         { key: 'a', title: 'Action required', render: r => r.meterReadingRequirements?.electricity?.required && !r.meterReadingRequirements.electricity.provided && r.meterReadingRange?.allowed ? <Badge tone="amber">Add meter readings</Badge> : 'No action required' },
-        { key: 'v', title: '', render: () => <a>View details</a> },
+        actionsCol(crud, 'moves'),
       ]} />
     </Page>
   );

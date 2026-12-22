@@ -1,11 +1,14 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { FaHome, FaIdCard, FaThList, FaCog, FaCommentAlt, FaEnvelope, FaQuestionCircle } from 'react-icons/fa';
 import { useSession } from '../auth/session';
 import { useDrawer, MenuButton, NavBackdrop } from '../components/ui';
 
 export default function TenantLayout({ children }) {
   const { session } = useSession();
-  const t = session?.user?.id;
+  const { pathname } = useLocation();
+  // keep the menu on the tenancy being viewed when the tenant has several
+  const inUrl = +(pathname.match(/\/(\d+)(\/|$)/)?.[1] ?? 0);
+  const t = session?.user?.tenantIds?.includes(inUrl) ? inUrl : session?.user?.id;
   const NAV = [
     [`/tenant/${t}/tenancy-home/overview`, 'Home', FaHome, '/tenancy-home'],
     ['/tenant_home', 'My tenancies', FaIdCard],
@@ -19,7 +22,7 @@ export default function TenantLayout({ children }) {
       <aside className="sidebar" style={{ display: 'flex', flexDirection: 'column' }}>
         <nav style={{ marginTop: 0 }}>
           {NAV.map(([to, label, Icon, match]) => (
-            <NavLink key={label} to={to} className={({ isActive }) => 'nav-item' + (isActive || (match && location.hash.includes(match)) ? ' active' : '')}><Icon /> {label}</NavLink>
+            <NavLink key={label} to={to} className={({ isActive }) => 'nav-item' + (isActive || (match && pathname.includes(match)) ? ' active' : '')}><Icon /> {label}</NavLink>
           ))}
         </nav>
         <nav style={{ marginTop: 'auto' }}>

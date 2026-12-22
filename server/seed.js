@@ -17,8 +17,10 @@ export function seed({ reset = false } = {}) {
   // per-role captured data (seed-tenant.json, seed-landlord.json)
   for (const role of ['tenant', 'landlord']) {
     const f = path.resolve(import.meta.dirname, `../data/seed-${role}.json`);
-    if (fs.existsSync(f)) { repo.kvSet(role, JSON.parse(fs.readFileSync(f, 'utf8'))); db.prepare('DELETE FROM kv WHERE key = ?').run(role + '_state'); }
+    if (fs.existsSync(f)) { repo.kvSet(role, JSON.parse(fs.readFileSync(f, 'utf8'))); }
   }
+  db.exec("DELETE FROM files; DELETE FROM kv WHERE key LIKE 'tenant_state%' OR key LIKE 'landlord_state%'"); // edits made in the app
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").get()) db.exec('DELETE FROM sessions');
   db.exec('COMMIT');
   console.log('seeded', Object.fromEntries(RESOURCES.map(r => [r, repo.count(r)])));
   return true;

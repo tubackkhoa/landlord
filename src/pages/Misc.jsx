@@ -5,6 +5,7 @@ import { Page, Card, Field, Tabs, Button, DataTable, Modal, Form, Badge } from '
 const INTEGRATION_NAMES = { myDepositsCustodial: 'mydeposits Custodial', myDepositsInsurance: 'mydeposits Insured', tdsCustodial: 'TDS Custodial', tdsInsurance: 'TDS Insured', dpsCustodial: 'DPS Custodial' };
 import { useApi, api, base, addr } from '../lib/api';
 import { useSession } from '../auth/session';
+import { useCrud, actionsCol } from '../components/crud';
 
 const Promo = ({ title, lead, bullets, cta }) => (
   <Page>
@@ -50,13 +51,14 @@ export function ManageBranch() {
   const { data: agents, reload: reloadAgents } = useApi('/agents', { sort: 'fullname' });
   const { data: integrations } = useApi('/kv/integration');
   const [edit, setEdit] = useState(false);
-  const [addAgent, setAddAgent] = useState(false);
+  const crud = useCrud(reloadAgents);
   const tabs = [['company-details', 'Company details'], ['agents', 'Agents'], ['integrations', 'Integrations'], ['export-data', 'Export data']].map(([k, l]) => ({ to: `${base}/agent-manage-company/${k}`, label: l }));
   if (!c) return <Page><p>Loading…</p></Page>;
   const a = c.address || {};
   return (
     <Page crumb={<><Link to={`${base}/agent_home`}>Home</Link>/Manage branch</>} title="Manage branch">
       <Tabs items={tabs} />
+      {crud.ui}
       {tab === 'company-details' && <>
         <Card title="Company details" extra={<Button variant="outline" onClick={() => setEdit(true)}>Edit company details</Button>}>
           <Field label="Company name">{c.name}</Field>
@@ -74,11 +76,11 @@ export function ManageBranch() {
           <Field label="Bank account sort code">{c.bankAccount?.accountSortCode}</Field>
         </Card>
       </>}
-      {tab === 'agents' && <Card title="Agents" extra={<Button onClick={() => setAddAgent(true)}>Add new user</Button>}><DataTable rows={agents?.results} columns={[
+      {tab === 'agents' && <Card title="Agents" extra={<Button onClick={() => crud.add('agents')}>Add new user</Button>}><DataTable rows={agents?.results} columns={[
         { key: 'n', title: 'Name', render: r => <><div>{r.fullname}</div><div className="sub">{r.email}</div></> },
         { key: 't', title: 'User type', render: r => r.can_edit_company ? 'Super Administrator' : 'Administrator' },
         { key: 'j', title: 'Job role', render: r => r.job_role || '—' },
-        { key: 'e', title: '', render: r => <a onClick={async () => { const role = prompt('Job role', r.job_role || ''); if (role != null) { await api(`/agents/${r.id}`, { method: 'PUT', body: { job_role: role } }); reloadAgents(); } }}>Edit</a> }]} /></Card>}
+        actionsCol(crud, 'agents')]} /></Card>}
       {tab === 'integrations' && (integrations || []).map(i => (
         <Card key={i.type} title={INTEGRATION_NAMES[i.type] || i.type} extra={<Badge tone={i.integrated ? 'green' : 'grey'}>{i.integrated ? 'Connected' : 'Not connected'}</Badge>}>
           <ol><li>Connect to {INTEGRATION_NAMES[i.type]?.split(' ')[0]}.</li><li>Log in and grant access when asked.</li><li>Select the branch you want to connect.</li></ol>
@@ -88,10 +90,6 @@ export function ManageBranch() {
         <h3>Tenancies</h3><p>Export tenancy and property data from the branch you are currently logged into: <b>{c.name}</b>.</p>
         <a href="/api/export/tenancies.csv"><Button>Export</Button></a>
       </Card>}
-      {addAgent && <Modal title="Add new user" onClose={() => setAddAgent(false)}>
-        <Form fields={[{ name: 'fullname', label: 'Full name', required: true }, { name: 'email', label: 'Email', type: 'email', required: true }, { name: 'job_role', label: 'Job role' }]}
-          onSubmit={async v => { await api('/agents', { method: 'POST', body: { ...v, can_edit_company: false } }); setAddAgent(false); reloadAgents(); }} />
-      </Modal>}
       {edit && <Modal title="Edit company details" onClose={() => setEdit(false)}>
         <Form initial={{ name: c.name, phone: c.phone, email: c.email, tenancyContactEmail: c.tenancyContactEmail }}
           fields={[{ name: 'name', label: 'Company name' }, { name: 'phone', label: 'Phone number' }, { name: 'email', label: 'Email' }, { name: 'tenancyContactEmail', label: 'Tenancy contact email' }]}

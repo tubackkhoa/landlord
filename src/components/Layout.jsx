@@ -3,8 +3,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import { FaHome, FaUsers, FaKey, FaHouseUser, FaIdCard, FaFire, FaUserCheck, FaShieldAlt, FaFileSignature, FaPoundSign, FaUserCog, FaStore, FaAddressCard, FaQuestionCircle, FaSearch } from 'react-icons/fa';
 import { base, useApi } from '../lib/api';
-import { Modal, Form, useDrawer, MenuButton, NavBackdrop } from './ui';
-import { api } from '../lib/api';
+import { useDrawer, MenuButton, NavBackdrop } from './ui';
 
 const NAV = [
   { to: `${base}/agent_home`, label: 'Home', icon: FaHome },
@@ -52,7 +51,6 @@ function NavEntry({ n }) {
 }
 
 export default function Layout({ children }) {
-  const [newLL, setNewLL] = useState(false);
   const [q, setQ] = useState('');
   const nav = useNavigate();
   const drawer = useDrawer();
@@ -73,16 +71,6 @@ export default function Layout({ children }) {
         </header>
         <main>{children ?? <Outlet />}</main>
       </div>
-      {newLL && (
-        <Modal title="New landlord" onClose={() => setNewLL(false)}>
-          <Form fields={[{ name: 'name', label: 'Full name', required: true }, { name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Phone' }, { name: 'address1', label: 'Address line 1' }, { name: 'city', label: 'City' }, { name: 'postcode', label: 'Postcode' }]}
-            submitLabel="Create landlord"
-            onSubmit={async v => {
-              const l = await api('/landlords', { method: 'POST', body: { name: v.name, email: v.email, phone: v.phone || '', companyId: 2653, address: { address1: v.address1, city: v.city, postcode: v.postcode }, aml: { amlCheck: null, supportsAml: true }, propertyIds: [] } });
-              setNewLL(false); nav(`${base}/landlords/${l.id}`);
-            }} />
-        </Modal>
-      )}
     </div>
   );
 }

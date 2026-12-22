@@ -1,7 +1,9 @@
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { FaCheckCircle, FaExclamationCircle } from 'react-icons/fa';
-import { Page, Card, ResourceTable, Tabs, Field, Badge, DataTable, Button } from '../components/ui';
-import { useApi, base, addr, fmtDate, money, TENANCY_TYPES, STAGES, SERVICE_LEVEL, titleCase } from '../lib/api';
+import { Page, Card, ResourceTable, Tabs, Field, Badge, DataTable, Button, NotFound } from '../components/ui';
+import { useState } from 'react';
+import { useApi, api, base, addr, fmtDate, money, TENANCY_TYPES, STAGES, SERVICE_LEVEL, titleCase } from '../lib/api';
+import { useCrud, actionsCol } from '../components/crud';
 
 const TABS = [['all', 'All tenancies'], ['open', 'Open applications'], ['current', 'Current tenancies'], ['rent-reviews', 'Rent reviews']];
 
@@ -19,20 +21,24 @@ export function Tenancies() {
   const nav = useNavigate();
   const params = tab === 'current' ? { 'tenancy.stage': 6 } : {};
   const open = r => nav(`${base}/tenancy/${r.id}/overview`);
+  const crud = useCrud((mode, t) => mode === 'add' && open(t));
+  const columns = [...cols, actionsCol(crud, 'tenancies')];
   return (
-    <Page title="Tenancies" sub="Your list of tenancies that received the government Information Sheet (England) and Written Statement of Variation (Wales) can be accessed here.">
+    <Page title="Tenancies" sub="Your list of tenancies that received the government Information Sheet (England) and Written Statement of Variation (Wales) can be accessed here."
+      actions={<Button onClick={() => crud.add('tenancies')}>Add new tenancy</Button>}>
+      {crud.ui}
       <Tabs items={TABS.map(([k, label]) => ({ to: `${base}/tenancies/${k}`, label }))} />
-      {tab === 'open' ? <OpenTenancies onOpen={open} />
+      {tab === 'open' ? <OpenTenancies key={crud.version} onOpen={open} columns={columns} />
         : tab === 'rent-reviews' ? <RentReviews onOpen={open} />
-          : <ResourceTable key={tab} resource="tenancies" params={{ ...params, sort: '-tenancy.startDate' }} columns={cols} onRowClick={open} />}
+          : <ResourceTable key={tab} resource="tenancies" version={crud.version} params={{ ...params, sort: '-tenancy.startDate' }} columns={columns} onRowClick={open} />}
     </Page>
   );
 }
 
-function OpenTenancies({ onOpen }) {
+function OpenTenancies({ onOpen, columns }) {
   const { data } = useApi('/tenancies', { limit: 1000, sort: '-tenancy.startDate' });
   const rows = data?.results.filter(t => t.tenancy.stage !== 6);
-  return <Card><DataTable rows={rows} loading={!data} columns={cols} onRowClick={onOpen} /></Card>;
+  return <Card><DataTable rows={rows} loading={!data} columns={columns} onRowClick={onOpen} /></Card>;
 }
 
 function RentReviews({ onOpen }) {
@@ -47,7 +53,8 @@ function RentReviews({ onOpen }) {
 
 const STEPS = [['tenantSignUp', 'Tenant sign-up'], ['landlordOffer', 'Landlord offer'], ['referencing', 'Referencing'], ['finalSigning', 'Final signing'], ['execute', 'Execute']];
 
-function Progress({ p }) {
+function Progress({ p, onExecute }) {
+  const [err, setErr] = useState('');
   if (!p) return null;
   const steps = STEPS.filter(([k]) => p[k]?.isApplicable !== false);
   const current = steps.find(([k]) => p[k]?.status !== 'complete');
@@ -66,7 +73,7 @@ function Progress({ p }) {
         })}
       </div>
       {current?.[0] === 'execute' && (
-        <div className="alert"><div><b><FaExclamationCircle color="#f0a43a" /> Execute</b><div>All parties have signed, time to execute the contract.</div></div><Button>Execute tenancy</Button></div>
+        <div className="alert"><div><b><FaExclamationCircle color="#f0a43a" /> Execute</b><div>All parties have signed, time to execute the contract.</div>{err && <div className="error">{err}</div>}</div><Button onClick={() => onExecute().catch(e => setErr(e.message))}>Execute tenancy</Button></div>
       )}
     </Card>
   );
@@ -77,16 +84,19 @@ const TTABS = [['overview', 'Overview'], ['details', 'Details'], ['documents', '
 export function TenancyDetail() {
   const { id, tab = 'overview' } = useParams();
   const nav = useNavigate();
-  const { data: t } = useApi(`/tenancies/${id}/full`);
+  const { data: t, error, reload } = useApi(`/tenancies/${id}/full`);
+  const crud = useCrud(mode => (mode === 'del' ? nav(`${base}/tenancies/all`) : reload()));
+  if (error) return <NotFound />;
   if (!t) return <Page><p>Loading…</p></Page>;
   const x = t.tenancy, d = t.detail || {}, m = d.main || {}, dep = d.deposit || {};
   const tenants = d.tenants || [];
   return (
-    <Page crumb={<><Link to={`${base}/agent_manage_property/${t.property.id}/overview`}>{addr(t.property.address)}</Link> / Manage tenancy</>} title="Tenancy">
+    <Page crumb={<><Link to={`${base}/agent_manage_property/${t.property.id}/overview`}>{addr(t.property.address)}</Link> / Manage tenancy</>} title="Tenancy" actions={<div style={{ display: 'flex', gap: 10 }}><Button variant="outline" onClick={() => crud.edit('tenancies', t)}>Edit tenancy</Button><Button variant="ghost" onClick={() => crud.del('tenancies', t)}>Delete</Button></div>}>
+      {crud.ui}
       <Tabs items={TTABS.map(([k, l]) => ({ to: `${base}/tenancy/${id}/${k}`, label: l }))} />
 
       {tab === 'overview' && <>
-        <Progress p={d.progress} />
+        <Progress p={d.progress} onExecute={async () => { await api(`/tenancies/${id}`, { method: 'PUT', body: { stage: 6 } }); reload(); }} />
         <div className="grid side">
           <Card title="Summary">
             <div className="kv"><div className="label">Address</div>{addr(t.property.address)}</div>
@@ -109,7 +119,7 @@ export function TenancyDetail() {
                   <div className="muted">{tn.allSigned ? 'Signed' : STAGES[tn.stage]} · {tn.email} · {tn.contactDetails?.phone}</div>
                   <div className="sub">Rent {money(tn.rent, false)} · Deposit {money(tn.securityDeposit, false)} {tn.referencing?.sections && '· ' + Object.entries(tn.referencing.sections).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(', ')}</div>
                 </div>
-                <a>View</a>
+                <button className="link" onClick={() => crud.edit('tenancies', t)}>Edit</button>
               </div>
             )) : <p className="muted">{x.tenants.length} tenant(s)</p>}
             <Button variant="outline">Resend emails</Button>
@@ -125,7 +135,8 @@ export function TenancyDetail() {
 
       {tab === 'details' && (
         <div className="grid c2">
-          <Card title="Tenancy">
+          <Card title="Tenancy" actions={<div style={{ display: 'flex', gap: 10 }}><Button variant="outline" onClick={() => crud.edit('tenancies', t)}>Edit tenancy</Button><Button variant="ghost" onClick={() => crud.del('tenancies', t)}>Delete</Button></div>}>
+      {crud.ui}
             <Field label="Tenancy ID">{x.id}</Field>
             <Field label="Type">{TENANCY_TYPES[x.type]}</Field>
             <Field label="Status"><Badge tone={x.stage === 6 ? 'green' : 'amber'}>{STAGES[x.stage]}</Badge></Field>

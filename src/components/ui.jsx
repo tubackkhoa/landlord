@@ -80,10 +80,12 @@ export function Pager({ total, limit, offset, onChange }) {
 
 // Searchable, paginated list backed by the generic /api/:resource endpoint
 import { useApi } from '../lib/api';
-export function ResourceTable({ resource, columns, onRowClick, limit = 25, toolbar, params = {} }) {
+export function ResourceTable({ resource, columns, onRowClick, limit = 25, toolbar, params = {}, version = 0 }) { // bump version to reload
   const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
-  const { data, loading } = useApi('/' + resource, { q, limit, offset, ...params });
+  const { data, loading, reload } = useApi('/' + resource, { q, limit, offset, ...params });
+  useEffect(() => { if (version) reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (data && offset && offset >= data.total) setOffset(Math.max(0, offset - limit)); }, [data, offset, limit]); // last row of a page deleted
   return (
     <Card>
       <div className="toolbar">
@@ -98,10 +100,10 @@ export function ResourceTable({ resource, columns, onRowClick, limit = 25, toolb
 
 export const Field = ({ label, children }) => <div className="field"><div className="label">{label}</div><div>{children || <span className="muted">Not provided</span>}</div></div>;
 
-export function Modal({ title, onClose, children }) {
+export function Modal({ title, onClose, children, wide }) {
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={e => e.stopPropagation()}>
+      <div className={'modal' + (wide ? ' wide' : '')} onClick={e => e.stopPropagation()}>
         <div className="card-head"><h2>{title}</h2><button className="btn ghost sm" onClick={onClose}>✕</button></div>
         {children}
       </div>
@@ -109,18 +111,46 @@ export function Modal({ title, onClose, children }) {
   );
 }
 
-// Simple form generator: fields [{name,label,type?}]
+// Form generator: fields [{name, label, type?, required?, options?: [[value, label]], show?(values)}].
+// type: any input type, 'select', 'textarea', 'checkbox', 'checklist' (list of ids) or 'file'. Server errors show above the button.
 export function Form({ fields, initial = {}, onSubmit, submitLabel = 'Save' }) {
   const [v, setV] = useState(initial);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async e => {
+    e.preventDefault(); setErr(''); setBusy(true);
+    try { await onSubmit(v); } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
   return (
-    <form className="form" onSubmit={e => { e.preventDefault(); onSubmit(v); }}>
-      {fields.map(f => (
-        <label key={f.name}><span>{f.label}</span>
-          <input className="input" type={f.type || 'text'} required={f.required} value={v[f.name] ?? ''} onChange={e => setV({ ...v, [f.name]: e.target.value })} />
-        </label>
-      ))}
-      <Button type="submit">{submitLabel}</Button>
+    <form className="form" onSubmit={submit}>
+      {fields.filter(f => !f.show || f.show(v)).map(f => <FormField key={f.name} f={f} value={v[f.name]} set={x => setV(o => ({ ...o, [f.name]: x }))} />)}
+      {err && <p className="error" role="alert">{err}</p>}
+      <Button type="submit" disabled={busy}>{busy ? 'Saving…' : submitLabel}</Button>
     </form>
+  );
+}
+export function FormField({ f, value, set }) {
+  const p = { className: 'input', required: f.required, value: value ?? '', onChange: e => set(e.target.value) };
+  if (f.type === 'checkbox') return <label className="check"><input type="checkbox" checked={!!value} onChange={e => set(e.target.checked)} /> {f.label}</label>;
+  if (f.type === 'checklist') return <CheckList f={f} value={value || []} set={set} />;
+  return (
+    <label><span>{f.label}</span>
+      {f.type === 'select' ? <select {...p}>{!f.options?.some(([k]) => k === '') && <option value="">Choose…</option>}{(f.options || []).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        : f.type === 'textarea' ? <textarea rows={3} {...p} />
+          : f.type === 'file' ? <input className="input" type="file" accept={f.accept} required={f.required} onChange={e => set(e.target.files[0])} />
+            : <input type={f.type || 'text'} step={f.type === 'number' ? 'any' : undefined} min={f.type === 'number' ? 0 : undefined} {...p} />}
+    </label>
+  );
+}
+function CheckList({ f, value, set }) {
+  const [q, setQ] = useState('');
+  const shown = (f.options || []).filter(([k, l]) => value.includes(k) || (q && l.toLowerCase().includes(q.toLowerCase()))).slice(0, 30);
+  return (
+    <div className="checklist"><b>{f.label}</b>
+      <input className="input" placeholder="Search to add…" value={q} onChange={e => setQ(e.target.value)} />
+      {shown.map(([k, l]) => <label key={k} className="check"><input type="checkbox" checked={value.includes(k)} onChange={() => set(value.includes(k) ? value.filter(x => x !== k) : [...value, k])} /> {l}</label>)}
+      {!shown.length && <span className="muted">{q ? 'No match' : 'None selected'}</span>}
+    </div>
   );
 }
 
