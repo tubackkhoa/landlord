@@ -12,7 +12,7 @@ It has the three account types of the original. Each one only sees its own pages
 
 ## Signing in
 
-- **Tenants and landlords** use social login (Google, Facebook). The verified email address from the provider must match the email on a tenant or landlord record; anyone else is refused. Each person sees only their own data.
+- **Tenants and landlords** use social login (Google, Facebook). The verified email address from the provider must match the email on a tenant or landlord record. Anyone else gets no access, and a sign-in request appears for agents on the Home, Landlords and Tenancies pages to approve or decline. Each person sees only their own data.
 - **Agents** sign in with the username and password set in `AGENT_USERNAME` and `AGENT_PASSWORD`. Agent sign-in is closed until both are set.
 
 To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
@@ -49,6 +49,7 @@ server/
   index.js            Express app: auth, agent API, generic CRUD (/api/:resource), serves dist/
   auth.js             Sessions, matching people to records by email, requireRole guard, /api/auth/*
   oauth.js            Social login providers and callback
+  access.js           Sign-in requests from people without a record (approve / decline)
   crud.js             Create/update/delete rules, record links and property documents (agent API)
   crud-tenancy.js     Builds the tenancy document from simple form fields
   db.js               SQLite document store (one table per resource + kv table)

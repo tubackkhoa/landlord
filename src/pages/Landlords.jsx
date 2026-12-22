@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Page, Card, ResourceTable, Badge, Field, DataTable, Button, NotFound } from '../components/ui';
 import { useApi, base, addr } from '../lib/api';
 import { useCrud, actionsCol } from '../components/crud';
+import { AccessRequests } from './AccessRequests';
 
 const amlBadge = l => {
   const s = l.aml?.amlCheck?.status;
@@ -12,10 +14,12 @@ const amlBadge = l => {
 export function Landlords() {
   const nav = useNavigate();
   const crud = useCrud();
+  const [approved, setApproved] = useState(0);
   return (
     <Page title="Landlords" actions={<Button onClick={() => nav(`${base}/landlord/add`)}>New landlord</Button>}>
       {crud.ui}
-      <ResourceTable version={crud.version} resource="landlords" onRowClick={r => nav(`${base}/landlords/${r.id}`)} columns={[
+      <AccessRequests role="landlord" onApproved={() => setApproved(n => n + 1)} />
+      <ResourceTable version={crud.version + approved} resource="landlords" onRowClick={r => nav(`${base}/landlords/${r.id}`)} columns={[
         { key: 'name', title: 'Landlords', render: r => <><div>{r.name}</div><div className="sub">{r.email}</div></> },
         { key: 'aml', title: 'AML status', render: amlBadge },
         { key: 'date', title: 'Date AML completed', render: r => r.aml?.amlCheck?.completedAt || 'n/a' },

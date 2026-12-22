@@ -12,3 +12,5 @@ textarea.input { resize: vertical; }
 .tenant-row .full { grid-column: 1 / -1; }
 .stat-card.on { box-shadow: 0 0 0 2px var(--teal); }
 @media (max-width: 640px) { .tenant-row { grid-template-columns: 1fr; } }
+.access-row b { width: auto; font-weight: 700; font-size: 16px; }
+.access-row > span { overflow-wrap: anywhere; }

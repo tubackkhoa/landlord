@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FaFileSignature, FaAward, FaPoundSign, FaBolt, FaFire, FaTint, FaHome, FaPlusCircle } from 'react-icons/fa';
 import { Page, Card, DataTable, Button } from '../components/ui';
+import { AccessRequests } from './AccessRequests';
 import { useApi, base, fmtDate, addr, TENANCY_TYPES, STAGES } from '../lib/api';
 
 const STAGE_TABS = [
@@ -33,6 +34,7 @@ export default function Home() {
       <h1>Hello, {session?.user?.forename?.trim() || 'there'}</h1>
       <p style={{ fontSize: 18, margin: '0 0 24px' }}>You're logged in to <b>{session?.company?.name}</b></p>
       <hr style={{ border: 0, borderTop: '1px solid #dde', marginBottom: 28 }} />
+      <AccessRequests />
 
       <Card className="hero">
         <div>

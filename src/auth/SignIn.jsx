@@ -10,6 +10,7 @@ const OPTIONS = [['agent', "I'm an agent"], ['tenant', "I'm a tenant"], ['landlo
 const ICONS = { google: FcGoogle, facebook: FaFacebook };
 const ERRORS = {
   no_account: role => `We couldn't find a ${role || 'matching'} account for that email address. Use the email your letting agent has for you, or ask them to update it.`,
+  declined: () => "Your letting agent hasn't approved access for that email address. Please contact them.",
   no_email: () => "That account didn't share a verified email address, so we can't match it to your record.",
   cancelled: () => 'Sign-in was cancelled.',
   expired: () => 'That sign-in attempt expired. Please try again.',
@@ -44,6 +45,7 @@ export default function SignIn() {
             <input type="radio" name="role" checked={role === k} onChange={() => { setRole(k); setErr(''); }} /> <span>{label}</span>
           </label>
         ))}
+        {sp.get('error') === 'pending' && role === sp.get('role') && <div className="auth-notice" role="status"><b>Request sent</b><br />We don't have a {role} record for that email address yet, so we've asked your letting agent to approve you. Once they have, sign in again the same way.</div>}
         {err && <p className="error" role="alert">{err}</p>}
         {!role && <Button className="btn primary block" disabled>Continue</Button>}
         {role === 'agent' && <form className="form" onSubmit={go}>

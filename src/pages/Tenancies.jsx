@@ -4,6 +4,7 @@ import { Page, Card, ResourceTable, Tabs, Field, Badge, DataTable, Button, NotFo
 import { useState } from 'react';
 import { useApi, api, base, addr, fmtDate, money, TENANCY_TYPES, STAGES, SERVICE_LEVEL, titleCase } from '../lib/api';
 import { useCrud, actionsCol } from '../components/crud';
+import { AccessRequests } from './AccessRequests';
 
 const TABS = [['all', 'All tenancies'], ['open', 'Open applications'], ['current', 'Current tenancies'], ['rent-reviews', 'Rent reviews']];
 
@@ -27,6 +28,7 @@ export function Tenancies() {
     <Page title="Tenancies" sub="Your list of tenancies that received the government Information Sheet (England) and Written Statement of Variation (Wales) can be accessed here."
       actions={<Button onClick={() => crud.add('tenancies')}>Add new tenancy</Button>}>
       {crud.ui}
+      <AccessRequests role="tenant" />
       <Tabs items={TABS.map(([k, label]) => ({ to: `${base}/tenancies/${k}`, label }))} />
       {tab === 'open' ? <OpenTenancies key={crud.version} onOpen={open} columns={columns} />
         : tab === 'rent-reviews' ? <RentReviews onOpen={open} />

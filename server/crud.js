@@ -274,7 +274,7 @@ function removeDocument(propertyId, fileId) {
   return { ok: true };
 }
 
-const tx = fn => (req, res) => {
+export const tx = fn => (req, res) => {
   db.exec('BEGIN IMMEDIATE'); let out;
   try { out = fn(req, { user: req.user }); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
   res.status(req.method === 'POST' ? 201 : 200).json(out);

@@ -5,6 +5,7 @@ import { repo } from './db.js';
 import { seed } from './seed.js';
 import { authMiddleware, authRoutes, requireRole } from './auth.js';
 import { crudRoutes, CLAIM_STATUS } from './crud.js';
+import { accessRoutes } from './access.js';
 import tenantRoutes from './routes/tenant.js';
 import landlordRoutes from './routes/landlord.js';
 
@@ -109,6 +110,7 @@ app.get('/api/export/tenancies.csv', (req, res) => {
 });
 
 // ---- CRUD for every resource + documents (rules in crud.js) ----
+accessRoutes(app); // sign-in requests, before the generic /api/:resource
 crudRoutes(app);
 
 // production: serve the built frontend (vite build -> dist/) from the same port

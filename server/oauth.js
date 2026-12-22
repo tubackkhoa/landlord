@@ -1,6 +1,7 @@
 // Social login for tenants and landlords (OAuth 2 authorization code flow, state + PKCE).
 // A provider is offered only when its id and secret are set, see .env.example.
 import crypto from 'node:crypto';
+import { requestAccess } from './access.js';
 import { cookie, createSession, parseCookies, sessionCookie, userFor } from './auth.js';
 
 const env = process.env;
@@ -61,9 +62,11 @@ export function oauthRoutes(app) {
         method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
         body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: p.id, client_secret: p.secret, redirect_uri: callback(req, id), code_verifier: flow.verifier }),
       });
-      const email = p.email(await fetchJson(p.profile, { headers: { authorization: `Bearer ${token.access_token}` } }));
+      const profile = await fetchJson(p.profile, { headers: { authorization: `Bearer ${token.access_token}` } });
+      const email = p.email(profile);
       if (!email) return fail('no_email');
-      if (!['tenant', 'landlord'].includes(flow.role) || !userFor(flow.role, email)) return fail('no_account');
+      if (!['tenant', 'landlord'].includes(flow.role)) return fail('expired');
+      if (!userFor(flow.role, email)) return fail(requestAccess({ role: flow.role, email, name: profile.name, provider: id })); // waits for an agent's approval
       res.setHeader('set-cookie', [clear, sessionCookie(req, createSession({ role: flow.role, email, provider: id }))]);
       res.redirect(`${site(req)}/#${flow.next || '/'}`);
     } catch (e) {
