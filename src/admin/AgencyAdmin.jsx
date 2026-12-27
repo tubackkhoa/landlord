@@ -1,1 +1,89 @@
-export default function AgencyAdmin() { return null; }
+// <agency>.smartprop.ai/admin: agency admins manage who can sign in as an agent.
+import { useState } from 'react';
+import { SessionProvider, useSession } from '../auth/session';
+import { AgencyLogo, Badge, Button, Card, DataTable, Form, Modal, Page } from '../components/ui';
+import { api, fmtDate, site, useApi } from '../lib/api';
+import '../crud.css';
+import './admin.css';
+
+const f = (name, label, type, extra) => ({ name, label, type, ...extra });
+const NEW_PASSWORD = f('password', 'Password (leave empty to generate one)', 'text', { autoComplete: 'off' });
+const PERSON = [f('name', 'Full name', 'text', { required: true }), f('email', 'Email (used to sign in)', 'email', { required: true }), f('jobRole', 'Job role (optional)')];
+const IS_ADMIN = f('isAdmin', 'Agency admin: can manage accounts here', 'checkbox');
+
+export default function AgencyAdmin() { return <SessionProvider><Gate /></SessionProvider>; }
+
+function Gate() {
+  const { session, login, logout } = useSession();
+  if (session === undefined) return null;
+  if (session.role === 'agent' && session.user.isAdmin) return <Shell name={session.user.name} logout={logout}><People /></Shell>;
+  return (
+    <div className="auth-page"><div className="auth-top" />
+      <div className="card auth-card admin-signin">
+        <h1 className="auth-title">{site.agency.name} admin</h1>
+        {session.role ? <>
+          <p>You're signed in as {session.user.name}, who isn't an admin of this agency. Ask an agency admin for access, or sign in with another account.</p>
+          <div className="admin-actions"><a className="btn primary" href="/">Go to the portal</a><Button variant="outline" onClick={logout}>Sign out</Button></div>
+        </> : <Form submitLabel="Sign in" fields={[f('username', 'Email or username', 'text', { required: true }), f('password', 'Password', 'password', { required: true })]} onSubmit={v => login('agent', v)} />}
+      </div>
+    </div>
+  );
+}
+
+const Shell = ({ name, logout, children }) => (
+  <div className="admin-shell">
+    <header className="topbar"><AgencyLogo /><b>{site.agency.name} admin</b><span className="admin-top"><span className="muted">{name}</span><a className="btn outline sm" href="/">Portal</a><Button variant="ghost sm" onClick={logout}>Sign out</Button></span></header>
+    <main>{children}</main>
+  </div>
+);
+
+function People() {
+  const { data, error, reload } = useApi('/admin/people');
+  const [dialog, setDialog] = useState(null); // { kind, p?, password? }
+  const close = () => setDialog(null);
+  if (error) return <Page><p className="error" role="alert">{error.message}</p></Page>;
+  if (!data) return <Page><p>Loading…</p></Page>;
+  const c = data.counts, p = dialog?.p;
+  const url = x => `/admin/people/${x.id}`;
+  // runs a request, then shows the generated password if there is one
+  const run = async (path, method, body) => { const r = await api(path, { method, body }); reload(); setDialog(r.password ? { kind: 'password', p: r.person, password: r.password } : null); };
+  const actions = x => <span className="row-actions">
+    <Button variant="ghost sm" onClick={() => setDialog({ kind: 'edit', p: x })}>Edit</Button>
+    {!x.hasAccount ? <Button variant="ghost sm" onClick={() => setDialog({ kind: 'access', p: x })}>Give access</Button>
+      : x.id !== data.me && <><Button variant="ghost sm" onClick={() => setDialog({ kind: 'reset', p: x })}>Reset password</Button><Button variant="ghost sm" onClick={() => setDialog({ kind: 'toggle', p: x })}>{x.active ? 'Turn off' : 'Turn on'}</Button></>}
+    {x.id !== data.me && <Button variant="ghost sm" onClick={() => setDialog({ kind: 'delete', p: x })}>Delete</Button>}
+  </span>;
+  return (
+    <Page title="Agents" sub="People who can sign in for this agency. They all share the same landlords, tenants and properties." actions={<Button onClick={() => setDialog({ kind: 'add' })}>Add agent</Button>}>
+      <div className="admin-counts">{[['Landlords', c.landlords], ['Tenants', c.tenants], ['Tenancies', c.tenancies], ['Properties', c.properties]].map(([l, n]) => <Card key={l}><b>{n}</b><span className="muted">{l}</span></Card>)}</div>
+      <Card>
+        <DataTable rows={data.people} columns={[
+          { key: 'n', title: 'Name', render: x => <><div>{x.name}{x.id === data.me && ' (you)'}</div><div className="sub">{x.email || 'No email'}{x.jobRole && ` · ${x.jobRole}`}</div>{x.login && x.login.toLowerCase() !== x.email.toLowerCase() && <div className="sub">Signs in as {x.login}</div>}</> },
+          { key: 'r', title: 'Role', render: x => (x.hasAccount ? (x.isAdmin ? 'Admin' : 'Agent') : '-') },
+          { key: 's', title: 'Access', render: x => <Badge tone={x.active ? 'green' : 'grey'}>{x.active ? 'Active' : x.hasAccount ? 'Turned off' : 'No access'}</Badge> },
+          { key: 'l', title: 'Last sign-in', render: x => (x.lastLoginAt ? fmtDate(x.lastLoginAt) : x.hasAccount ? 'Never' : '-') },
+          { key: 'a', title: '', render: actions }]} />
+      </Card>
+      {dialog?.kind === 'add' && <Modal title="Add agent" onClose={close}><Form submitLabel="Add agent" fields={[...PERSON, IS_ADMIN, NEW_PASSWORD]} onSubmit={v => run('/admin/people', 'POST', v)} /></Modal>}
+      {dialog?.kind === 'edit' && <Modal title="Edit agent" onClose={close}><Form submitLabel="Save changes" initial={{ name: p.name, email: p.email, jobRole: p.jobRole, isAdmin: p.isAdmin }} fields={[...PERSON, ...(p.hasAccount ? [IS_ADMIN] : [])]}
+        onSubmit={async v => { await run(url(p), 'PUT', { name: v.name, email: v.email, jobRole: v.jobRole, ...(p.hasAccount && { isAdmin: !!v.isAdmin }) }); if (p.id === data.me) location.reload(); }} /></Modal>}
+      {dialog?.kind === 'access' && <Modal title={`Give ${p.name} access`} onClose={close}><p className="muted">{p.email ? `They sign in with ${p.email}.` : 'Add an email address for this person first.'}</p>{p.email && <Form submitLabel="Give access" fields={[IS_ADMIN, NEW_PASSWORD]} onSubmit={v => run(url(p) + '/access', 'POST', v)} />}</Modal>}
+      {dialog?.kind === 'reset' && <Modal title="Reset password" onClose={close}><p><b>{p.name}</b> is signed out everywhere and needs the new password to sign in again.</p><Form submitLabel="Reset password" fields={[NEW_PASSWORD]} onSubmit={v => run(url(p) + '/password', 'POST', v)} /></Modal>}
+      {dialog?.kind === 'toggle' && <Modal title={p.active ? 'Turn off access' : 'Turn on access'} onClose={close}><p>{p.active ? <><b>{p.name}</b> is signed out now and can't sign in until you turn access on again.</> : <><b>{p.name}</b> can sign in again with their existing password.</>}</p><Form fields={[]} submitLabel={p.active ? 'Turn off' : 'Turn on'} onSubmit={() => run(url(p), 'PUT', { active: !p.active })} /></Modal>}
+      {dialog?.kind === 'delete' && <Modal title="Delete agent" onClose={close}><p>Delete <b>{p.name}</b>? They can no longer sign in. Landlords, tenants and properties stay. This cannot be undone.</p><Form fields={[]} submitLabel="Delete" onSubmit={() => run(url(p), 'DELETE')} /></Modal>}
+      {dialog?.kind === 'password' && <OneTimePassword {...dialog} onClose={close} />}
+    </Page>
+  );
+}
+
+function OneTimePassword({ p, password, onClose }) {
+  const [copied, setCopied] = useState(false);
+  const text = `${location.origin}\nSign in as: ${p.login}\nPassword: ${password}`;
+  return (
+    <Modal title="Password created" onClose={onClose}>
+      <p>Send these details to {p.name} yourself. The password is shown only now; they can change it under My settings.</p>
+      <pre className="admin-secret">{text}</pre>
+      <div className="admin-actions"><Button onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}>{copied ? 'Copied' : 'Copy'}</Button><Button variant="outline" onClick={onClose}>Done</Button></div>
+    </Modal>
+  );
+}

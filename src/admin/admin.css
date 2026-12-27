@@ -1,0 +1,10 @@
+.admin-shell { min-height: 100vh; }
+.admin-shell .topbar { gap: 12px; }
+.admin-top { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.admin-signin { max-width: 560px; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.admin-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.admin-counts b { display: block; font-size: 28px; }
+.admin-shell .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-secret { background: #f4f5f9; border-radius: 8px; padding: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .admin-counts { grid-template-columns: 1fr 1fr; gap: 10px; } .admin-top .muted { display: none; } }

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
-import { FaHome, FaUsers, FaKey, FaHouseUser, FaIdCard, FaFire, FaUserCheck, FaShieldAlt, FaFileSignature, FaPoundSign, FaUserCog, FaStore, FaAddressCard, FaQuestionCircle, FaSearch } from 'react-icons/fa';
+import { FaHome, FaUsers, FaKey, FaHouseUser, FaIdCard, FaFire, FaUserCheck, FaShieldAlt, FaFileSignature, FaPoundSign, FaUserCog, FaStore, FaAddressCard, FaQuestionCircle, FaSearch, FaUsersCog } from 'react-icons/fa';
 import { base, useApi } from '../lib/api';
+import { useSession } from '../auth/session';
 import { AgencyLogo, useDrawer, MenuButton, NavBackdrop } from './ui';
 
 const NAV = [
@@ -25,6 +26,7 @@ const NAV = [
   { section: 'Settings' },
   { to: `/settings`, label: 'My settings', icon: FaUserCog },
   { to: `${base}/agent-manage-company/company-details`, label: 'Manage branch', icon: FaStore, match: ['agent-manage-company'] },
+  { page: '/admin', label: 'Agency admin', icon: FaUsersCog, admin: true },
   { gap: true },
   { href: 'https://info.goodlord.co/hub', label: 'Agent hub', icon: FaAddressCard },
   { href: 'https://www.goodlord.co/help-support', label: 'Help and support', icon: FaQuestionCircle },
@@ -37,6 +39,7 @@ function NavEntry({ n }) {
   useEffect(() => { if (isMatch(n, pathname)) setOpen(true); }, [pathname]);
   if (n.section) return <div className="nav-section">{n.section}</div>;
   if (n.gap) return <div style={{ height: 16 }} />;
+  if (n.page) return <a className="nav-item" href={n.page}><n.icon /> {n.label}</a>;
   if (n.href) return <a className="nav-item" href={n.href} target="_blank" rel="noreferrer"><n.icon /> {n.label}</a>;
   if (n.children) return (
     <>
@@ -54,12 +57,13 @@ export default function Layout({ children }) {
   const [q, setQ] = useState('');
   const nav = useNavigate();
   const drawer = useDrawer();
+  const { session } = useSession();
   return (
     <div className={drawer.shell}>
       <NavBackdrop drawer={drawer} />
       <aside className="sidebar">
         <button className="btn primary block" onClick={() => nav(`${base}/landlord/add`)}>New landlord</button>
-        <nav>{NAV.map((n, i) => <NavEntry key={i} n={n} />)}</nav>
+        <nav>{NAV.filter(n => !n.admin || session.user?.isAdmin).map((n, i) => <NavEntry key={i} n={n} />)}</nav>
       </aside>
       <div className="main">
         <header className="topbar">

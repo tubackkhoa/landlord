@@ -49,7 +49,7 @@ export default function SignIn() {
         {err && <p className="error" role="alert">{err}</p>}
         {!role && <Button className="btn primary block" disabled>Continue</Button>}
         {role === 'agent' && <form className="form" onSubmit={go}>
-          <label>Username<input className="input" autoComplete="username" autoCapitalize="none" required autoFocus value={cred.username} onChange={e => setCred({ ...cred, username: e.target.value })} /></label>
+          <label>Email or username<input className="input" autoComplete="username" autoCapitalize="none" required autoFocus value={cred.username} onChange={e => setCred({ ...cred, username: e.target.value })} /></label>
           <label>Password<input className="input" type="password" autoComplete="current-password" required value={cred.password} onChange={e => setCred({ ...cred, password: e.target.value })} /></label>
           <Button className="btn primary block" type="submit">Sign in</Button>
         </form>}
