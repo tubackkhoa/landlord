@@ -20,7 +20,14 @@ CREATE TABLE IF NOT EXISTS access_requests (id INTEGER PRIMARY KEY, role TEXT NO
 CREATE TABLE IF NOT EXISTS gmail (id INTEGER PRIMARY KEY CHECK (id = 1), email TEXT NOT NULL, token TEXT NOT NULL, connected_at TEXT NOT NULL, connected_by TEXT, broken INTEGER NOT NULL DEFAULT 0);
 -- who can sign in as an agent (accounts.js); agent_id is their row in agents
 CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
-  agent_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL, last_login_at TEXT);`;
+  agent_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL, last_login_at TEXT);
+CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, platform INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, admin INTEGER NOT NULL); -- audit.js`;
+// Columns added after an agency's database may already exist
+function migrate(d) {
+  if (!d.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'must_change')) d.exec('ALTER TABLE accounts ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0'); // has to choose a new password first
+  if (!d.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'is_super')) d.exec('ALTER TABLE accounts ADD COLUMN is_super INTEGER NOT NULL DEFAULT 0; UPDATE accounts SET is_super = is_admin'); // until then every admin had these rights
+  return d;
+}
 
 export function openDatabase(file, schema = SCHEMA) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -34,7 +41,7 @@ const context = new AsyncLocalStorage(); // { agency, db, origin }
 const open = new Map(); // agency id -> database
 export const agencyFile = id => path.join(DATA_DIR, 'agencies', `${+id}.db`);
 export function runAs(agency, origin, fn) {
-  if (!open.has(agency.id)) open.set(agency.id, openDatabase(agencyFile(agency.id)));
+  if (!open.has(agency.id)) open.set(agency.id, migrate(openDatabase(agencyFile(agency.id))));
   return context.run({ agency, origin, db: open.get(agency.id) }, fn);
 }
 export function closeAgency(id) { open.get(id)?.close(); open.delete(id); }

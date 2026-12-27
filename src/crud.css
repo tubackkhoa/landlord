@@ -15,3 +15,8 @@ textarea.input { resize: vertical; }
 .access-row b { width: auto; font-weight: 700; font-size: 16px; }
 .access-row > span { overflow-wrap: anywhere; }
 .avatar.initial { display: grid; place-items: center; background: var(--navy); color: #fff; font-weight: 700; }
+.activity { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.activity li { display: flex; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.activity li span { overflow-wrap: anywhere; min-width: 0; }
+.activity time { flex: 0 0 150px; color: var(--muted, #667); }
+@media (max-width: 640px) { .activity li { flex-direction: column; gap: 2px; } .activity time { flex: none; } }

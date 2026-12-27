@@ -4,9 +4,11 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { db, repo, runAs } from './db.js';
 import { agencyOrigin, checkSubdomain, createAgency, deleteAgency, getAgency, listAgencies, platformDb, updateAgency } from './agencies.js';
-import { endSessions, setPassword } from './accounts.js';
+import { LEVELS, accountByLogin, accountOf, insertAccount, levelOf, resetPassword, setAccess } from './accounts.js';
+import { PLATFORM, log, recent } from './audit.js';
+import { create, transaction, update } from './crud.js';
 import { cookie, parseCookies } from './auth.js';
-import { checkPassword, countTry, isHash, randomPassword, tooManyTries } from './passwords.js';
+import { checkPassword, countTry, hashPassword, isHash, randomPassword, tooManyTries } from './passwords.js';
 
 const COOKIE = 'platform_session', HOURS = 12;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -34,8 +36,8 @@ const email = (v, label, required) => {
 const body = req => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : fail(400, 'Invalid request'));
 const find = req => (/^\d{1,15}$/.test(req.params.id) && getAgency(req.params.id)) || fail(404, 'This agency no longer exists');
 
-const admins = () => db.prepare('SELECT id, login, agent_id, active, last_login_at FROM accounts WHERE is_admin = 1 ORDER BY id').all()
-  .map(a => ({ id: a.id, login: a.login, name: repo.get('agents', a.agent_id)?.fullname || a.login, active: !!a.active, lastLoginAt: a.last_login_at }));
+const admins = () => db.prepare('SELECT id, login, agent_id, active, is_admin, is_super, must_change, last_login_at FROM accounts WHERE is_admin = 1 ORDER BY is_super DESC, id').all()
+  .map(a => ({ id: a.id, login: a.login, name: repo.get('agents', a.agent_id)?.fullname || a.login, level: levelOf(a), active: !!a.active, mustChangePassword: !!a.must_change, lastLoginAt: a.last_login_at }));
 const view = (req, a) => ({
   id: a.id, name: a.name, subdomain: a.subdomain, email: a.email, phone: a.phone, active: a.active, createdAt: a.created_at, url: agencyOrigin(req, a),
   counts: runAs(a, '', () => ({ agents: db.prepare('SELECT count(*) n FROM accounts WHERE active = 1').get().n, landlords: repo.count('landlords'), properties: repo.count('properties'), tenancies: repo.count('tenancies') })),
@@ -70,7 +72,7 @@ r.use((req, res, next) => (sessionOf(req) ? next() : res.status(401).json({ erro
 r.get('/agencies', (req, res) => res.json(listAgencies().map(a => view(req, a))));
 r.post('/agencies', async (req, res) => {
   const b = body(req), password = randomPassword();
-  const admin = { name: text(b.adminName, "The admin's name", { required: true }), email: email(b.adminEmail, "The admin's email", true), password };
+  const admin = { name: text(b.adminName, "The admin's name", { required: true }), email: email(b.adminEmail, "The admin's email", true), password, mustChange: true };
   const a = await createAgency({ subdomain: checkSubdomain(b.subdomain), name: text(b.name, 'Agency name', { required: true }), email: email(b.email, 'Contact email') || admin.email, phone: text(b.phone, 'Phone', { max: 30 }), admin });
   res.status(201).json({ agency: view(req, a), login: admin.email, password }); // the password is only ever shown here
 });
@@ -82,23 +84,53 @@ r.put('/agencies/:id', (req, res) => {
   if ('subdomain' in b) patch.subdomain = text(b.subdomain, 'Subdomain', { required: true });
   if ('active' in b) patch.active = typeof b.active === 'boolean' ? b.active : fail(400, 'Active must be true or false');
   if (!Object.keys(patch).length) fail(400, 'Nothing to change');
-  res.json(view(req, updateAgency(a.id, patch)));
+  const n = updateAgency(a.id, patch);
+  runAs(n, '', () => {
+    if (n.name !== a.name) log(PLATFORM, 'renamed the agency to', n.name, { admin: true });
+    if (n.subdomain !== a.subdomain) log(PLATFORM, 'moved the site to', agencyOrigin(req, n), { admin: true });
+    if (n.active !== a.active) log(PLATFORM, n.active ? 'activated the agency' : 'suspended the agency', '', { admin: true });
+  });
+  res.json(view(req, n));
 });
 r.delete('/agencies/:id', (req, res) => {
   const a = find(req);
   if (body(req).subdomain !== a.subdomain) fail(400, `Type “${a.subdomain}” to confirm`);
   deleteAgency(a.id); res.json({ ok: true });
 });
-r.get('/agencies/:id/admins', (req, res) => res.json(runAs(find(req), '', admins)));
+// ---- an agency's admins. The agency chooses them itself; this is for when it can't (nobody left who can sign in, a bad admin). Its other agents, and its data, stay private to the agency ----
+const ctx = { user: PLATFORM };
+const inAgency = (req, fn) => runAs(find(req), '', () => transaction(fn));
+const adminAccount = req => admins().find(x => String(x.id) === req.params.accountId) || fail(404, 'This admin no longer exists');
+const adminList = () => ({ admins: admins(), log: recent({ adminOnly: true }) });
+const setAdmin = (a, access) => { setAccess(a, access, PLATFORM); if ('level' in access && repo.get('agents', a.agent_id)) update('agents', a.agent_id, { can_edit_company: access.level !== 'agent' }, ctx); };
+
+r.get('/agencies/:id/admins', (req, res) => res.json(runAs(find(req), '', adminList)));
+r.post('/agencies/:id/admins', async (req, res) => {
+  const b = body(req), name = text(b.name, 'Full name', { required: true }), mail = email(b.email, 'Email', true), password = randomPassword(), hash = await hashPassword(password);
+  res.status(201).json(inAgency(req, () => {
+    let row = repo.all('agents').find(a => (a.email || '').toLowerCase() === mail.toLowerCase());
+    const a = row ? accountOf(row.id) : accountByLogin(mail);
+    if (a?.is_super && a.active) fail(409, `${mail} is already a super admin`);
+    if (a) { setAdmin(a, { level: 'super', active: true }); return { login: a.login, existing: true }; } // keeps their password
+    row = row ? update('agents', row.id, { can_edit_company: true }, ctx) : create('agents', { fullname: name, email: mail, can_edit_company: true }, ctx);
+    insertAccount({ login: mail, hash, level: 'super', agentId: row.id, mustChange: true, by: PLATFORM });
+    return { login: mail, password };
+  }));
+});
+r.put('/agencies/:id/admins/:accountId', (req, res) => {
+  const b = body(req), access = {};
+  if ('active' in b) access.active = typeof b.active === 'boolean' ? b.active : fail(400, 'active must be true or false');
+  if ('level' in b) access.level = LEVELS.includes(b.level) ? b.level : fail(400, 'Role is not valid');
+  if (!Object.keys(access).length) fail(400, 'Nothing to change');
+  res.json(inAgency(req, () => { setAdmin(accountByLogin(adminAccount(req).login), access); return adminList(); }));
+});
 r.post('/agencies/:id/admins/:accountId/password', async (req, res) => {
-  const password = randomPassword();
-  const login = await runAs(find(req), '', async () => {
-    const x = admins().find(x => String(x.id) === req.params.accountId) || fail(404, 'This admin no longer exists');
-    if (!x.active) fail(409, 'This admin account is switched off');
-    await setPassword(x.id, password); endSessions(x.login);
-    return x.login;
-  });
-  res.json({ login, password });
+  const password = randomPassword(), hash = await hashPassword(password);
+  res.json(inAgency(req, () => {
+    const x = adminAccount(req); if (!x.active) fail(409, 'Turn on this account first');
+    resetPassword(accountByLogin(x.login), hash, PLATFORM);
+    return { login: x.login, password };
+  }));
 });
 
 platformApp.use((req, res) => res.status(404).json({ error: 'not found' }));

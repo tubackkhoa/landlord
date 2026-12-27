@@ -188,7 +188,7 @@ const RULES = {
       if (where('agents', a => a.id !== prev?.id && (a.email || '').toLowerCase() === n.email.toLowerCase()).length) fail(409, 'Another user already has that email');
       return n;
     },
-    after(n, prev) { if (!prev) save('agents', n.id, { agent_id: String(n.id), user_id: String(n.id) }); else agentEmailChanged(n.id, n.email); },
+    after(n, prev, ctx) { if (!prev) save('agents', n.id, { agent_id: String(n.id), user_id: String(n.id) }); else agentEmailChanged(n.id, n.email, ctx.user); },
     remove(a, ctx) { if (a.id === ctx.user?.id || String(a.user_id) === String(ctx.user?.id)) fail(409, 'You cannot delete your own user'); agentRemoved(a.id, ctx.user); },
   },
 
@@ -221,14 +221,14 @@ export function create(r, body, ctx = {}) {
   if (wanted != null && repo.get(r, checkId(wanted))) fail(409, `${r} ${wanted} already exists`);
   const n = { ...RULES[r].build(b, null, ctx), id: wanted != null ? +wanted : repo.nextId(r) };
   if (r === 'tenancies') { n.tenancy.id = n.id; n.detail.main.id = n.id; }
-  repo.create(r, n); RULES[r].after?.(n, null);
+  repo.create(r, n); RULES[r].after?.(n, null, ctx);
   return repo.get(r, n.id);
 }
 export function update(r, id, body, ctx = {}) {
   const prev = repo.get(check(r), checkId(id)); if (!prev) fail(404, 'not found');
   const { id: _, ...b } = checkBody(body);
   const n = { ...RULES[r].build(b, prev, ctx), id: prev.id };
-  save(r, prev.id, n); RULES[r].after?.(n, prev);
+  save(r, prev.id, n); RULES[r].after?.(n, prev, ctx);
   return repo.get(r, prev.id);
 }
 export function remove(r, id, ctx = {}) {
@@ -275,9 +275,12 @@ function removeDocument(propertyId, fileId) {
   return { ok: true };
 }
 
+export function transaction(fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try { const out = fn(); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
 export const tx = fn => (req, res) => {
-  db.exec('BEGIN IMMEDIATE'); let out;
-  try { out = fn(req, { user: req.user }); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  const out = transaction(() => fn(req, { user: req.user }));
   res.status(req.method === 'POST' ? 201 : 200).json(out);
 };
 

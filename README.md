@@ -4,9 +4,9 @@ One app that runs the lettings portals of many agencies. Each agency has its own
 
 | Address | What it is |
 |---|---|
-| `smartprop.ai/admin` | Platform dashboard: add, edit, suspend and delete agencies |
+| `smartprop.ai/admin` | Platform dashboard: add, edit, suspend and delete agencies, and manage each agency's admins (not its other agents or its data) |
 | `<agency>.smartprop.ai` | The agency's portal for its agents, tenants and landlords |
-| `<agency>.smartprop.ai/admin` | The agency's admin page: accounts of its agents |
+| `<agency>.smartprop.ai/admin` | The agency's admin page: its agents, admins and super admins |
 | any other subdomain | Not found |
 
 A new agency works as soon as it is created in the dashboard. The portal started as a copy of the Oliver Suites Goodlord portal, which is now the first agency (`oliversuites`).
@@ -22,7 +22,7 @@ Each agency has three account types. Each one only sees its own pages, and any o
 ## Signing in
 
 - **Tenants and landlords** use social login (Google, Facebook). The verified email address from the provider must match the email on a tenant or landlord record. Anyone else gets no access, and a sign-in request appears for agents on the Home, Landlords and Tenancies pages to approve or decline. Each person sees only their own data.
-- **Agents** sign in with their own username or email and password. All agents of an agency share its landlords, tenants and properties. Admins also manage the accounts, at `/admin`.
+- **Agents** sign in with their own username or email and password. All agents of an agency share its landlords, tenants and properties. At `/admin`, admins also manage the agents' accounts, and super admins choose the agency's admins and super admins. There is always at least one super admin. A password set by someone else, or shorter than 10 characters, must be replaced at the next sign-in. Account changes are logged for a year, and the agency's admins can see the log.
 
 To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
 
@@ -74,6 +74,7 @@ server/
   agencies.js         List of agencies: host name lookup, create, rename, suspend, delete
   platform.js         Platform dashboard API (smartprop.ai only)
   admin.js            Agency admin API (accounts)
+  audit.js            Activity log of an agency's accounts
   accounts.js         Agent accounts; passwords.js hashes them and limits guesses
   oauth-relay.js      Passes Google/Facebook answers from the shared address to the right agency
   auth.js             Sessions, matching people to records by email, requireRole guard, /api/auth/*

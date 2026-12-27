@@ -45,6 +45,7 @@ app.use('/api/tenant', requireRole('tenant'), tenantRoutes);
 app.use('/api/landlord', requireRole('landlord'), landlordRoutes);
 // everything below is the agent (company) API: other account types get 403
 app.use('/api', requireRole('agent'));
+app.use('/api', (req, res, next) => (req.user.mustChangePassword ? res.status(403).json({ error: 'Choose a new password first' }) : next()));
 adminRoutes(app); // accounts, for the agency's admins
 
 // ---- Aggregates (mirrors goodlord /agent-home/* endpoints) ----

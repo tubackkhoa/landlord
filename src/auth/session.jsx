@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { ChooseNewPassword } from './ChangePassword';
 import { api, base } from '../lib/api';
 
 const Ctx = createContext(null);
@@ -6,10 +7,11 @@ export const ROLE_HOME = { agent: `${base}/agent_home`, tenant: '/tenant_home', 
 
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(undefined); // undefined = loading
+  const typed = useRef(null);
   const refresh = useCallback(() => api('/auth/me').then(setSession, () => setSession({ role: null })), []);
   useEffect(() => { refresh(); }, [refresh]);
-  const login = async (role, credentials) => { const s = await api('/auth/login', { method: 'POST', body: { role, ...credentials } }); setSession(s); return s; };
+  const login = async (role, credentials) => { const s = await api('/auth/login', { method: 'POST', body: { role, ...credentials } }); typed.current = credentials?.password; setSession(s); return s; };
   const logout = async () => { await api('/auth/logout', { method: 'POST' }); setSession({ role: null }); };
-  return <Ctx.Provider value={{ session, login, logout, refresh }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ session, login, logout, refresh }}>{session?.user?.mustChangePassword ? <ChooseNewPassword typed={typed.current} onDone={refresh} onSignOut={logout} /> : children}</Ctx.Provider>;
 }
 export const useSession = () => useContext(Ctx);

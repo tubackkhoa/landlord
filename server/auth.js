@@ -3,7 +3,7 @@
 // Sessions live in the agency's own database, so a cookie from one agency means nothing at another.
 import crypto from 'node:crypto';
 import { db, repo } from './db.js';
-import { accountByLogin, agentUser, endSessions, setPassword, signIn } from './accounts.js';
+import { accountByLogin, agentUser, changeOwnPassword, endSessions, signIn } from './accounts.js';
 import { checkPassword, passwordProblem } from './passwords.js';
 import { oauthRoutes } from './oauth.js';
 
@@ -85,7 +85,8 @@ export function authRoutes(app) {
     const { current, password } = req.body || {}, a = accountByLogin(req.user.login);
     if (!await checkPassword(current, a.password)) return res.status(400).json({ error: 'Your current password is wrong' });
     const problem = passwordProblem(password); if (problem) return res.status(400).json({ error: problem });
-    await setPassword(a.id, password); endSessions(a.login, hash(parseCookies(req.headers.cookie)[COOKIE]));
+    if (password === current) return res.status(400).json({ error: 'Choose a password that is different from the current one' });
+    await changeOwnPassword(a, password, req.user); endSessions(a.login, hash(parseCookies(req.headers.cookie)[COOKIE]));
     res.json({ ok: true });
   });
   app.post('/api/auth/logout', (req, res) => {

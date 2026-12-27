@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DATA_DIR, agencyFile, closeAgency, db, openDatabase, repo, runAs } from './db.js';
 import { addAccount } from './accounts.js';
+import { PLATFORM } from './audit.js';
 
 export const DOMAIN = (process.env.PLATFORM_DOMAIN || 'localhost').toLowerCase();
 export const platformDb = openDatabase(path.join(DATA_DIR, 'platform.db'), `
@@ -51,7 +52,7 @@ export async function createAgency({ subdomain, name, email, phone = '', logo = 
       prepare(a);
       const agentId = repo.nextId('agents');
       repo.create('agents', { id: agentId, agent_id: String(agentId), user_id: String(agentId), type: '2', fullname: admin.name, email: admin.email, job_role: null, can_edit_company: true });
-      await addAccount({ login: admin.email, password: admin.password, isAdmin: true, agentId });
+      await addAccount({ login: admin.email, password: admin.password, level: 'super', agentId, mustChange: admin.mustChange, by: PLATFORM });
     });
   } catch (e) { platformDb.prepare('DELETE FROM agencies WHERE id = ?').run(id); closeAgency(id); throw e; }
   platformDb.prepare('UPDATE agencies SET active = 1 WHERE id = ?').run(id);

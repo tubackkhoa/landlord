@@ -20,5 +20,9 @@ export async function startServer() {
   for (let i = 0; !log.includes('listening'); i++) { if (i > 100 || child.exitCode != null) throw new Error('server did not start: ' + log); await new Promise(r => setTimeout(r, 50)); }
   const as = (host, cookie) => Object.assign((m, u, b) => req(host, m, u, b, cookie), { cookie });
   return { req, as, dir, log: () => log, stop: () => { child.kill(); fs.rmSync(dir, { recursive: true, force: true }); },
-    async login(sub, username, password) { const r = await req(`${sub}.test.local`, 'POST', '/api/auth/login', { role: 'agent', username, password }); if (r.status !== 200) throw new Error(`login ${r.status} ${r.text}`); return as(`${sub}.test.local`, r.cookies[0]); } };
+    async login(sub, username, password) { // A temporary password is replaced by itself + '!own', which later sign-ins with the temporary one then use
+      const host = `${sub}.test.local`, go = p => req(host, 'POST', '/api/auth/login', { role: 'agent', username, password: p }), own = password + '!own';
+      let r = await go(password); if (r.status === 401) r = await go(own); if (r.status !== 200) throw new Error(`login ${r.status} ${r.text}`); const u = as(host, r.cookies[0]);
+      if (r.json.user.mustChangePassword) { const c = await u('POST', '/api/auth/password', { current: password, password: own }); if (c.status !== 200) throw new Error(c.text); }
+      return u; } };
 }
