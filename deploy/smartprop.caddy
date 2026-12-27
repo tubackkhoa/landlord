@@ -1,0 +1,14 @@
+# Installed as /etc/caddy/sites/smartprop.caddy
+# Every address goes to the app, which answers "not found" for subdomains that aren't an agency.
+# So adding an agency in the dashboard needs no change here.
+smartprop.ai, *.smartprop.ai {
+	# Visitors get Cloudflare's certificate. This one only covers Cloudflare -> this server, and needs the
+	# Cloudflare SSL mode "Full". For "Full (strict)", use a Cloudflare origin certificate: tls <cert> <key>
+	tls internal
+	encode gzip
+	reverse_proxy 127.0.0.1:3001
+}
+www.smartprop.ai {
+	tls internal
+	redir https://smartprop.ai{uri}
+}
