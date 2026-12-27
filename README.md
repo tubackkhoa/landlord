@@ -17,6 +17,12 @@ It has the three account types of the original. Each one only sees its own pages
 
 To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
 
+## Emails to tenants
+
+Agents can email tenants a sign-in link when adding a tenancy, and again from the tenancy page. The result for each tenant is shown there. Emails go through [Resend](https://resend.com) over HTTPS, because the server's host blocks SMTP. This is off until `RESEND_API_KEY`, `MAIL_FROM` and `PUBLIC_URL` are set; `MAIL_FROM` must use a domain verified in Resend.
+
+## Local sign-in
+
 To test locally without a provider, `node tools/dev-session.mjs tenant <email>` prints a session cookie for your local database.
 
 ## Stack
@@ -52,6 +58,7 @@ server/
   access.js           Sign-in requests from people without a record (approve / decline)
   crud.js             Create/update/delete rules, record links and property documents (agent API)
   crud-tenancy.js     Builds the tenancy document from simple form fields
+  mail.js             Emails to tenants (Resend) and their log
   db.js               SQLite document store (one table per resource + kv table)
   seed.js             Loads data/seed.json (agent) and data/seed-<role>.json
   routes/tenant.js    /api/tenant/*   (tenant only)
@@ -64,6 +71,7 @@ src/
   tenant/             Tenant layout and pages
   landlord/           Landlord layout and pages
   lib/api.js          fetch helper, useApi hook, formatters
+  lib/tenancy.js      Deposit and name rules shared by the forms and the API
 data/                 Seed data captured from the live site (app.db is generated, not committed)
 tools/                Crawlers used to capture the data (see below)
 ```

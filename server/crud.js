@@ -1,7 +1,7 @@
 // Create/update/delete rules for every resource: validation, the nested document shapes the pages read,
 // and links between landlords <-> properties <-> tenancies (kept in sync on both sides).
 import { db, repo, RESOURCES } from './db.js';
-import { buildTenancy } from './crud-tenancy.js';
+import { agentOf, buildTenancy } from './crud-tenancy.js';
 
 const COMPANY = { id: 2653, name: 'Oliver Suites Ltd' };
 export const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -87,7 +87,7 @@ const RULES = {
   },
 
   tenancies: {
-    build: (b, prev) => buildTenancy(b, prev, property(b.propertyId ?? prev?.property.id)),
+    build: (b, prev, ctx) => buildTenancy(b, prev, property(b.propertyId ?? prev?.property.id), ctx.user),
     after(n, prev) {
       if (prev && prev.property.id !== n.property.id) linkTenancy(prev.property.id, n.id, false);
       const end = n.tenancy.tenancyEndDate || n.tenancy.endDate;
@@ -284,6 +284,7 @@ export function crudRoutes(app) {
   // small id + label lists for pickers
   app.get('/api/options/properties', (req, res) => res.json(repo.all('properties').map(p => ({ id: p.id, label: shortAddress(p), archived: !!p.archived })).sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }))));
   app.get('/api/options/landlords', (req, res) => res.json(repo.all('landlords').map(l => ({ id: l.id, label: `${l.name} (${l.email})` })).sort((a, b) => a.label.localeCompare(b.label))));
+  app.get('/api/options/agents', (req, res) => res.json({ me: agentOf(req.user)?.id ?? null, agents: repo.all('agents').filter(a => a.email).map(a => ({ id: a.id, label: a.fullname.replace(/\s+/g, ' ') })) }));
   app.get('/api/options/policies', (req, res) => res.json(repo.all('policies').map(x => ({ id: x.id, label: `${x.uniqueReferenceNumber} · ${Object.values(x.propertyAddress || x.address || {}).filter(Boolean).join(', ')}` }))));
 
   app.post('/api/properties/:id/documents', tx(req => addDocument(req.params.id, req.body)));

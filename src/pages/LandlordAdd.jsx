@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Page, Card, Button } from '../components/ui';
 import { api, base } from '../lib/api';
+import { follow, joinName } from '../lib/tenancy';
 
 // Mirrors the "Add new landlord" form of the original app
 const SECTIONS = [
@@ -11,15 +12,26 @@ const SECTIONS = [
   ['Landlord bank details', [['accountName', 'Account name'], ['accountNumber', 'Account number'], ['sortCode', 'Sort code']]],
 ];
 
+const autoFullname = v => joinName(v.forename, v.middlename, v.surname);
+const autoGreeting = v => joinName(v.title, v.surname);
+
 export default function LandlordAdd() {
   const nav = useNavigate();
   const [v, setV] = useState({ isCompany: 'no', country: 'United Kingdom' });
-  const set = k => e => setV({ ...v, [k]: e.target.value });
+  // the full name and greeting fill themselves in from the name fields, until they are changed by hand
+  const set = k => e => {
+    const n = { ...v, [k]: e.target.value };
+    if (['title', 'forename', 'middlename', 'surname'].includes(k)) {
+      n.fullname = follow(v.fullname, autoFullname(v), autoFullname(n));
+      n.greeting = follow(v.greeting, autoGreeting(v), autoGreeting(n));
+    }
+    setV(n);
+  };
   const [err, setErr] = useState('');
   const submit = async e => {
     e.preventDefault(); setErr('');
     try {
-    const name = v.fullname || [v.forename, v.middlename, v.surname].filter(Boolean).join(' ');
+    const name = v.fullname?.trim() || autoFullname(v);
     const l = await api('/landlords', { method: 'POST', body: {
       name, email: v.email, phone: v.phone || '', companyName: v.isCompany === 'yes' ? v.companyName : null, companyId: 2653,
       address: { address1: v.address1, address2: v.address2, city: v.city, postcode: v.postcode, country: v.country },

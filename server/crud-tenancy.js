@@ -1,9 +1,11 @@
 // Tenancy documents repeat the same facts in several places (tenancy, property, detail.main, detail.tenants).
 // Clients send simple fields; this builds or updates every copy:
 //   { propertyId, type, startDate, endDate, tenancyEndDate, stage, monthlyRent, deposit, depositProvider, isRenewal,
+//     addedBy (agent id, only when creating; the signed-in user if left out),
 //     tenants: [{ id?, title, forename, surname, email, phone, needsGuarantor }] }      (money in pounds)
 import { db, repo } from './db.js';
 import { fail, isEmail, lineAddr, validDate } from './crud.js';
+import { DEPOSIT_SCHEMES } from '../src/lib/tenancy.js';
 
 const FIELDS = ['propertyId', 'type', 'startDate', 'endDate', 'tenancyEndDate', 'stage', 'monthlyRent', 'deposit', 'depositProvider', 'isRenewal', 'tenants'];
 const LEVEL = { MANAGED_AND_RENT_COLLECTION: 'managed-and-rent-collection', LET: 'let-only', RENT_COLLECTION: 'rent-collection' };
@@ -42,7 +44,17 @@ function buildTenants(list, prev, { rent, deposit, stage, stageChanged }) {
   });
 }
 
-export function buildTenancy(b, prev, prop) {
+// The agent record of a signed-in user: records are numbered by agent id, sign-ins by user id.
+export const agentOf = user => repo.all('agents').find(a => String(a.user_id) === String(user?.id));
+// Who added the tenancy. Agents share one sign-in, so the form also lets them pick the person.
+function addedBy(id, user) {
+  const a = id ? repo.get('agents', id) : agentOf(user);
+  if (id && !a) fail(400, 'Added by: choose an existing user');
+  const agentId = a ? +(a.agent_id || a.id) : null;
+  return { agentId, agentConsultantId: agentId, addedBy: { id: a?.id ?? null, name: (a?.fullname || user?.name || 'Agent').replace(/\s+/g, ' '), at: new Date().toISOString() } };
+}
+
+export function buildTenancy(b, prev, prop, user) {
   if (!FIELDS.some(k => k in b)) fail(400, `Send at least one of: ${FIELDS.join(', ')}`);
   const pt = prev?.tenancy || {}, pd = prev?.detail || {}, pm = pd.main || {};
   const day = v => v?.slice(0, 10) || null;
@@ -56,6 +68,7 @@ export function buildTenancy(b, prev, prop) {
   const oldRent = pm.monthlyRentalAmount ? pm.monthlyRentalAmount.amount / 100 : null;
   const rent = 'monthlyRent' in b || !prev ? num(b.monthlyRent, 'Monthly rent') : oldRent;
   const deposit = 'deposit' in b ? num(b.deposit || 0, 'Deposit') : pd.deposit?.amount ?? 0;
+  if (b.depositProvider && b.depositProvider !== pd.deposit?.provider && !DEPOSIT_SCHEMES.includes(b.depositProvider)) fail(400, `Deposit held with must be one of: ${DEPOSIT_SCHEMES.join(', ')}`);
   const oldTenants = pd.tenants || [];
   const touched = !prev || 'tenants' in b || stageChanged || 'monthlyRent' in b || 'deposit' in b;
   const list = 'tenants' in b ? b.tenants : oldTenants.map(t => ({ id: t.id }));
@@ -80,7 +93,7 @@ export function buildTenancy(b, prev, prop) {
       ...pd,
       main: {
         specialConditions: [], additionalClauses: [], customClauses: [], petsAllowed: false, holdingDepositTotalAmount: gbp(0), rentCollection: { enabled: false }, rentProtection: { eligible: true }, standingOrderReference: `T${prop.id}`,
-        ...pm, startDate, rollingEndDate: endDate, tenancyType: type, tenancyStage: stage, isRenewal: !!pick('isRenewal', pt.isRenewal),
+        ...pm, ...(!prev && addedBy(b.addedBy, user)), startDate, rollingEndDate: endDate, tenancyType: type, tenancyStage: stage, isRenewal: !!pick('isRenewal', pt.isRenewal),
         ...(rent != null && { monthlyRentalAmount: gbp(rent), annualRentalAmount: gbp(rent * 12) }),
         ...(('startDate' in b && startDate !== day(pt.startDate)) || !prev || 'monthlyRent' in b ? { rentDetails: { paymentFrequency: 'every-calendar-month', week: null, dayOfWeek: null, dayOfMonth: ordinal(+startDate.slice(8)), ...('startDate' in b ? {} : pm.rentDetails), amount: gbp(rent ?? 0) } } : {}),
         ...(moved && { address, propertyId: prop.id, primaryLandlordId: prop.landlordIds?.[0] ?? null, serviceLevelType: { MANAGED_AND_RENT_COLLECTION: 'fully-managed', LET: 'let-only', RENT_COLLECTION: 'rent-collection' }[prop.serviceLevel] }),

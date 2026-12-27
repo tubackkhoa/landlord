@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { Modal, Form, FormField, Button } from './ui';
 import { api, useApi, addr, CERT_TYPES } from '../lib/api';
+import { DEPOSIT_SCHEMES, depositWeeks, follow, maxDeposit } from '../lib/tenancy';
 import '../crud.css';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -144,11 +145,18 @@ function EditModal({ d: { mode, r, row, preset }, close, done }) {
   );
 }
 
-const TENANCY_FIELDS = [f('type', 'Tenancy type', 'select', { ...req, options: [['ASSURED', 'Assured Tenancy'], ['AST', 'AST']] }), f('stage', 'Status', 'select', { ...req, options: STAGE_OPTIONS }), f('startDate', 'Start date', 'date', req), f('endDate', 'Contract end date', 'date'), f('tenancyEndDate', 'Tenancy end date (if ending)', 'date'),
-  f('monthlyRent', 'Monthly rent (£)', 'number', req), f('deposit', 'Deposit (£)', 'number'), f('depositProvider', 'Deposit held with'), f('isRenewal', 'This is a renewal', 'checkbox')];
+const TENANCY_FIELDS = [f('type', 'Tenancy type', 'select', { ...req, options: [['ASSURED', 'Assured Tenancy'], ['AST', 'AST']] }), f('stage', 'Status', 'select', { ...req, options: STAGE_OPTIONS }), f('startDate', 'Start date', 'date', req), 
+  // assured tenancies have no fixed term, so a new one has no end date; "ending" dates are only for tenancies that exist
+  f('endDate', 'Contract end date', 'date', { show: (v, row) => v.type === 'AST' || !!row?.tenancy.endDate }),
+  f('tenancyEndDate', 'Tenancy end date (only if it is ending)', 'date', { show: (v, row) => !!row }),
+  f('monthlyRent', 'Monthly rent (£)', 'number', req), f('deposit', 'Deposit (£)', 'number'), f('depositProvider', 'Deposit held with', 'select'),
+  // assured tenancies carry on instead of being renewed
+  f('isRenewal', 'This is a renewal', 'checkbox', { show: (v, row) => !!row && (v.type === 'AST' || row.tenancy.isRenewal) })];
 const TENANT_FIELDS = [f('title', 'Title', 'select', { options: [['', '–'], ...['Mr', 'Mrs', 'Ms', 'Miss', 'Dr'].map(x => [x, x])] }), f('forename', 'First name', 'text', req), f('surname', 'Last name', 'text', req)];
 function TenancyModal({ d: { mode, row, preset }, close, done }) {
-  const { data: props } = useApi('/options/properties');
+  const adding = mode !== 'edit', tenancy = adding ? null : row;
+  const { data: props } = useApi('/options/properties'), { data: staff } = useApi(adding ? '/options/agents' : null), { data: mail } = useApi(adding ? '/email-status' : null);
+  const [notify, setNotify] = useState(true);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [v, setV] = useState(() => {
     if (mode !== 'edit') return { type: 'ASSURED', stage: 1, startDate: today(), depositProvider: 'DPS Custodial', deposit: '', ...preset, tenants: [{ key: 1 }] };
@@ -156,23 +164,32 @@ function TenancyModal({ d: { mode, row, preset }, close, done }) {
     return { propertyId: row.property.id, type: t.type, stage: t.stage === 4 ? 3 : t.stage, startDate: day(t.startDate), endDate: day(t.endDate), tenancyEndDate: day(t.tenancyEndDate), monthlyRent: (d.main?.monthlyRentalAmount?.amount ?? 0) / 100, deposit: d.deposit?.amount ?? '', depositProvider: d.deposit?.provider || '', isRenewal: t.isRenewal,
       tenants: (d.tenants || []).map(x => ({ id: x.id, title: x.contactDetails?.title || '', forename: x.contactDetails?.forename, surname: x.contactDetails?.surname, email: x.email, phone: x.contactDetails?.phone || '', needsGuarantor: x.needsGuarantor })) };
   });
-  const set = (k, x) => setV(o => ({ ...o, [k]: x }));
+  const set = (k, x) => setV(o => ({ ...o, [k]: x, ...(adding && k === 'monthlyRent' && { deposit: follow(o.deposit, maxDeposit(o.monthlyRent), maxDeposit(x)) }) }));
+  const fields = TENANCY_FIELDS.filter(x => !x.show || x.show(v, tenancy)).map(x => (x.name === 'depositProvider' ? { ...x, options: [...new Set([...DEPOSIT_SCHEMES, row?.detail?.deposit?.provider].filter(Boolean))].map(k => [k, k]) } : x));
+  const has = k => fields.some(x => x.name === k);
   const setT = (i, k, x) => setV(o => ({ ...o, tenants: o.tenants.map((t, j) => (j === i ? { ...t, [k]: x } : t)) }));
   const submit = async e => {
     e.preventDefault(); setErr(''); setBusy(true);
-    const body = { ...v, propertyId: +v.propertyId, stage: +v.stage, endDate: v.endDate || null, tenancyEndDate: v.tenancyEndDate || null };
+    const body = { ...v, propertyId: +v.propertyId, stage: +v.stage, endDate: (has('endDate') && v.endDate) || null, tenancyEndDate: (has('tenancyEndDate') && v.tenancyEndDate) || null, ...(adding && { addedBy: +(v.addedBy ?? staff.me) || null }) };
     if (mode === 'edit' && row.tenancy.stage === 4 && body.stage === 3) delete body.stage; // both show as "Referencing"
-    try { await done(mode, await api(mode === 'edit' ? `/tenancies/${row.id}` : '/tenancies', { method: mode === 'edit' ? 'PUT' : 'POST', body })); } catch (x) { setErr(x.message); setBusy(false); }
+    try {
+      const saved = await api(adding ? '/tenancies' : `/tenancies/${row.id}`, { method: adding ? 'POST' : 'PUT', body });
+      // the tenancy is saved by now: a failed email is shown on its page, where it can be sent again
+      if (adding && notify && mail?.ready && v.tenants.length) await api(`/tenancies/${saved.id}/emails`, { method: 'POST' }).catch(() => {});
+      await done(mode, saved);
+    } catch (x) { setErr(x.message); setBusy(false); }
   };
   return (
     <Modal wide title={mode === 'edit' ? 'Edit tenancy' : 'Add new tenancy'} onClose={close}>
-      {!props ? <p>Loading…</p> : <form className="form" onSubmit={submit}>
+      {!props || (adding && (!staff || !mail)) ? <p>Loading…</p> : <form className="form" onSubmit={submit}>
         <div className="form-grid">
           <div className="wide"><FormField f={{ ...PROPERTY, options: props.filter(p => !p.archived || p.id === +v.propertyId).map(p => [p.id, p.label]) }} value={v.propertyId} set={x => set('propertyId', x)} /></div>
-          {TENANCY_FIELDS.map(x => <FormField key={x.name} f={x} value={v[x.name]} set={y => set(x.name, y)} />)}
+          {fields.map(x => <FormField key={x.name} f={x} value={v[x.name]} set={y => set(x.name, y)} />)}
+          {adding && <FormField f={f('addedBy', 'Added by', 'select', { ...req, options: staff.agents.map(a => [a.id, a.label]) })} value={v.addedBy ?? staff.me} set={y => set('addedBy', y)} />}
+          {adding && +v.monthlyRent > 0 && <p className="muted wide" style={{ margin: 0 }}>The deposit is filled in as {depositWeeks(+v.monthlyRent)} weeks' rent (£{maxDeposit(v.monthlyRent).toFixed(2)}), the most the law allows. You can change it.</p>}
         </div>
         <h3 style={{ margin: 0 }}>Tenants</h3>
-        <p className="muted" style={{ margin: 0 }}>Tenants sign in with the email you enter here. No email is sent.</p>
+        <p className="muted" style={{ margin: 0 }}>Tenants sign in with the email you enter here.{!adding && ' To email them, use “Email tenants” on the tenancy page.'}</p>
         {v.tenants.map((t, i) => (
           <div className="tenant-row" key={t.id ?? 'n' + t.key}>
             {TENANT_FIELDS.map(x => <FormField key={x.name} f={x} value={t[x.name]} set={y => setT(i, x.name, y)} />)}
@@ -183,6 +200,8 @@ function TenancyModal({ d: { mode, row, preset }, close, done }) {
           </div>
         ))}
         <div><button type="button" className="btn outline" onClick={() => set('tenants', [...v.tenants, { key: Date.now() }])}>Add tenant</button></div>
+        {adding && (mail.ready ? <FormField f={f('notify', 'Email the tenants a link to sign in', 'checkbox')} value={notify} set={setNotify} />
+          : <p className="muted" style={{ margin: 0 }}>Tenants won't be emailed: email sending hasn't been set up yet.</p>)}
         {err && <p className="error" role="alert">{err}</p>}
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : mode === 'edit' ? 'Save changes' : 'Create tenancy'}</Button>
       </form>}

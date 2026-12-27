@@ -8,12 +8,16 @@ import { AccessRequests } from './AccessRequests';
 
 const TABS = [['all', 'All tenancies'], ['open', 'Open applications'], ['current', 'Current tenancies'], ['rent-reviews', 'Rent reviews']];
 
-const cols = [
+// tenancies added here name the person; captured ones only have an agent id that matches a user
+const addedBy = (t, agents) => t.detail?.main?.addedBy?.name || agents?.find(a => +a.agent_id === +t.detail?.main?.agentId)?.fullname || '-';
+
+const cols = agents => [
   { key: 'p', title: 'Property', render: r => <><div>{addr(r.property.address)}</div><div className="sub">🏢 {r.property.companyName}</div></> },
   { key: 's', title: 'Contract start date', render: r => fmtDate(r.tenancy.startDate) },
   { key: 'e', title: 'Contract end date', render: r => fmtDate(r.tenancy.endDate) },
   { key: 'te', title: 'Tenancy end date', render: r => fmtDate(r.tenancy.tenancyEndDate) },
   { key: 't', title: 'Type', render: r => TENANCY_TYPES[r.tenancy.type] },
+  { key: 'by', title: 'Added by', render: r => addedBy(r, agents) },
   { key: 'st', title: 'Status', render: r => <Badge tone={r.tenancy.stage === 6 ? 'green' : 'amber'}>{STAGES[r.tenancy.stage]}</Badge> },
 ];
 
@@ -23,7 +27,8 @@ export function Tenancies() {
   const params = tab === 'current' ? { 'tenancy.stage': 6 } : {};
   const open = r => nav(`${base}/tenancy/${r.id}/overview`);
   const crud = useCrud((mode, t) => mode === 'add' && open(t));
-  const columns = [...cols, actionsCol(crud, 'tenancies')];
+  const agents = useApi('/agents', { limit: 1000 }).data?.results;
+  const columns = [...cols(agents), actionsCol(crud, 'tenancies')];
   return (
     <Page title="Tenancies" sub="Your list of tenancies that received the government Information Sheet (England) and Written Statement of Variation (Wales) can be accessed here."
       actions={<Button onClick={() => crud.add('tenancies')}>Add new tenancy</Button>}>
@@ -48,7 +53,7 @@ function RentReviews({ onOpen }) {
   const rows = data?.results.filter(t => t.detail?.['rent-review']);
   return <Card><p className="muted">Tenancies with rent review information. Use the Rent Reviews tab on a tenancy to start a review.</p>
     <DataTable rows={rows} loading={!data} onRowClick={onOpen} columns={[
-      cols[0], { key: 'r', title: 'Monthly rent', render: t => money(t.detail?.main?.monthlyRentalAmount) },
+      cols()[0], { key: 'r', title: 'Monthly rent', render: t => money(t.detail?.main?.monthlyRentalAmount) },
       { key: 'rv', title: 'Current review', render: t => t.detail['rent-review'].currentRentReview ? 'In progress' : 'Review unavailable' },
       { key: 'n', title: 'Past reviews', render: t => t.detail['rent-review'].rentReviews.length }]} /></Card>;
 }
@@ -81,12 +86,35 @@ function Progress({ p, onExecute }) {
   );
 }
 
+function EmailState({ log, tenant }) {
+  const last = (log || []).findLast(e => e.tenantId === tenant.id);
+  if (!last) return null;
+  const when = new Date(last.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
+  return last.status === 'sent' ? <div className="sub">Email sent to {last.to} on {when}</div> : <div className="error">Email to {last.to} failed on {when}: {last.error}</div>;
+}
+
+function EmailTenants({ t, onSent }) {
+  const { data: mail } = useApi('/email-status');
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const send = async () => {
+    setBusy(true); setErr('');
+    try { await api(`/tenancies/${t.id}/emails`, { method: 'POST' }); onSent(); } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  return <>
+    <Button variant="outline" disabled={busy || !mail?.ready} onClick={send}>{busy ? 'Sending…' : t.detail.emails?.length ? 'Resend emails' : 'Email tenants'}</Button>
+    {mail && !mail.ready && <p className="muted">Email sending hasn't been set up yet.</p>}
+    {err && <p className="error" role="alert">{err}</p>}
+  </>;
+}
+
 const TTABS = [['overview', 'Overview'], ['details', 'Details'], ['documents', 'Documents'], ['rent-reviews', 'Rent Reviews'], ['goodlord-guarantor', 'Goodlord Guarantor']];
 
 export function TenancyDetail() {
   const { id, tab = 'overview' } = useParams();
   const nav = useNavigate();
   const { data: t, error, reload } = useApi(`/tenancies/${id}/full`);
+  const agents = useApi('/agents', { limit: 1000 }).data?.results;
   const crud = useCrud(mode => (mode === 'del' ? nav(`${base}/tenancies/all`) : reload()));
   if (error) return <NotFound />;
   if (!t) return <Page><p>Loading…</p></Page>;
@@ -102,10 +130,11 @@ export function TenancyDetail() {
         <div className="grid side">
           <Card title="Summary">
             <div className="kv"><div className="label">Address</div>{addr(t.property.address)}</div>
+            <div className="kv"><div className="label">Added by</div>{addedBy(t, agents)}{m.addedBy?.at && `, ${fmtDate(m.addedBy.at)}`}</div>
             <div className="kv"><div className="label">Start date</div>{fmtDate(x.startDate)}</div>
             <div className="kv"><div className="label">Tenancy type</div>{TENANCY_TYPES[x.type]}</div>
             <div className="kv"><div className="label">Contract type</div>{SERVICE_LEVEL[x.serviceLevel] || x.serviceLevel}</div>
-            <div className="kv"><div className="label">Deposit</div>{dep.type ? `${titleCase(dep.type.toLowerCase())} deposit of ${money(dep.amount, false)}` : '-'}</div>
+            <div className="kv"><div className="label">Deposit</div>{dep.type ? `${titleCase(dep.type.toLowerCase())} deposit of ${money(dep.amount, false)}${dep.provider ? `, held with ${dep.provider}` : ''}` : '-'}</div>
             <div className="kv"><div className="label">Rent Protection Insurance</div>{m.rentProtection?.policyId ? 'Covered' : 'Not covered'}</div>
             <h3>Rent Details</h3>
             <div className="kv"><div className="label">Monthly rent</div>{money(m.monthlyRentalAmount)}</div>
@@ -120,11 +149,12 @@ export function TenancyDetail() {
                   <b>{tn.contactDetails?.fullname}</b> {tn.referencing?.product && <Badge tone="blue">{titleCase(tn.referencing.product.toLowerCase())}</Badge>}
                   <div className="muted">{tn.allSigned ? 'Signed' : STAGES[tn.stage]} · {tn.email} · {tn.contactDetails?.phone}</div>
                   <div className="sub">Rent {money(tn.rent, false)} · Deposit {money(tn.securityDeposit, false)} {tn.referencing?.sections && '· ' + Object.entries(tn.referencing.sections).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(', ')}</div>
+                  <EmailState log={d.emails} tenant={tn} />
                 </div>
                 <button className="link" onClick={() => crud.edit('tenancies', t)}>Edit</button>
               </div>
             )) : <p className="muted">{x.tenants.length} tenant(s)</p>}
-            <Button variant="outline">Resend emails</Button>
+            {tenants.length > 0 && <EmailTenants t={t} onSent={reload} />}
             {t.moves.length > 0 && <>
               <h3>Utility moves</h3>
               <DataTable rows={t.moves} onRowClick={() => nav(`${base}/agent_manage_property/${t.property.id}/utilities`)} columns={[
@@ -138,7 +168,6 @@ export function TenancyDetail() {
       {tab === 'details' && (
         <div className="grid c2">
           <Card title="Tenancy" actions={<div style={{ display: 'flex', gap: 10 }}><Button variant="outline" onClick={() => crud.edit('tenancies', t)}>Edit tenancy</Button><Button variant="ghost" onClick={() => crud.del('tenancies', t)}>Delete</Button></div>}>
-      {crud.ui}
             <Field label="Tenancy ID">{x.id}</Field>
             <Field label="Type">{TENANCY_TYPES[x.type]}</Field>
             <Field label="Status"><Badge tone={x.stage === 6 ? 'green' : 'amber'}>{STAGES[x.stage]}</Badge></Field>
