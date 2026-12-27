@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { api } from '../lib/api';
+import { api, base } from '../lib/api';
 
 const Ctx = createContext(null);
-export const ROLE_HOME = { agent: '/company/glaBPYGy06/agent_home', tenant: '/tenant_home', landlord: '/landlord-hub/home' };
+export const ROLE_HOME = { agent: `${base}/agent_home`, tenant: '/tenant_home', landlord: '/landlord-hub/home' };
 
 export function SessionProvider({ children }) {
   const [session, setSession] = useState(undefined); // undefined = loading

@@ -3,7 +3,7 @@ import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import { FaHome, FaUsers, FaKey, FaHouseUser, FaIdCard, FaFire, FaUserCheck, FaShieldAlt, FaFileSignature, FaPoundSign, FaUserCog, FaStore, FaAddressCard, FaQuestionCircle, FaSearch } from 'react-icons/fa';
 import { base, useApi } from '../lib/api';
-import { useDrawer, MenuButton, NavBackdrop } from './ui';
+import { AgencyLogo, useDrawer, MenuButton, NavBackdrop } from './ui';
 
 const NAV = [
   { to: `${base}/agent_home`, label: 'Home', icon: FaHome },
@@ -67,7 +67,7 @@ export default function Layout({ children }) {
           <FaSearch className="muted" />
           <input placeholder="search properties, landlords, tenants" value={q} onChange={e => setQ(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && nav(`${base}/search?q=${encodeURIComponent(q)}`)} />
-          <img src="/logo.png" alt="" className="avatar" />
+          <AgencyLogo />
         </header>
         <main>{children ?? <Outlet />}</main>
       </div>

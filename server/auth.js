@@ -1,13 +1,15 @@
 // Sessions + sign-in. Tenants and landlords use social login (server/oauth.js) and are matched by verified
-// email to their records; agents use the username and password in AGENT_USERNAME / AGENT_PASSWORD. The cookie only holds a random token.
+// email to their records; agents use their own account (accounts.js). The cookie only holds a random token.
+// Sessions live in the agency's own database, so a cookie from one agency means nothing at another.
 import crypto from 'node:crypto';
 import { db, repo } from './db.js';
+import { accountByLogin, agentUser, endSessions, setPassword, signIn } from './accounts.js';
+import { checkPassword, passwordProblem } from './passwords.js';
 import { oauthRoutes } from './oauth.js';
 
 export const ROLES = ['agent', 'tenant', 'landlord'];
 const COOKIE = 'gl_session';
 const DAYS = 14;
-db.exec('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, role TEXT NOT NULL, email TEXT, provider TEXT, expires_at INTEGER NOT NULL)');
 
 const hash = t => crypto.createHash('sha256').update(t).digest('hex');
 export const parseCookies = h => Object.fromEntries((h || '').split(';').filter(c => c.includes('=')).map(c => {
@@ -18,10 +20,11 @@ export const cookie = (req, name, value, maxAge, path = '/') =>
   `${name}=${encodeURIComponent(value)}; Path=${path}; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${req.secure ? '; Secure' : ''}`;
 
 // Who is this? Looked up on every request, so record changes (new tenancy, deleted landlord) apply at once.
+//   agent:    see agentUser in accounts.js
 //   tenant:   { role, id, name, firstName, email, tenantIds, tenancyIds }  (one tenant id per tenancy, newest tenancy first)
 //   landlord: { role, id, name, firstName, email, landlordIds }
 export function userFor(role, email) {
-  if (role === 'agent') { const s = repo.kvGet('session'); return s && { role, id: +s.user.id, name: s.user.fullname.replace(/\s+/g, ' '), firstName: s.user.forename.trim(), email: s.user.email, company: s.company?.name }; }
+  if (role === 'agent') return agentUser(email);
   email = (email || '').trim().toLowerCase();
   if (!email) return null;
   if (role === 'tenant') {
@@ -68,16 +71,22 @@ export const requireRole = role => (req, res, next) =>
 export function authRoutes(app) {
   oauthRoutes(app);
   app.get('/api/auth/me', (req, res) => res.json({ role: req.role, user: req.user }));
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const { role, username, password } = req.body || {};
     if (!ROLES.includes(role)) return res.status(400).json({ error: 'role must be agent, tenant or landlord' });
     if (role !== 'agent') return res.status(403).json({ error: `${role}s sign in with a social account` });
-    const { AGENT_USERNAME, AGENT_PASSWORD } = process.env;
-    if (!AGENT_USERNAME || !AGENT_PASSWORD) return res.status(503).json({ error: "Agent sign-in hasn't been set up yet" });
-    const same = (a, b) => crypto.timingSafeEqual(Buffer.from(hash(String(a ?? ''))), Buffer.from(hash(b)));
-    if (![same(username, AGENT_USERNAME), same(password, AGENT_PASSWORD)].every(Boolean)) return res.status(401).json({ error: 'Wrong username or password' });
-    res.setHeader('set-cookie', sessionCookie(req, createSession({ role, provider: 'password' })));
-    res.json({ role, user: userFor(role) });
+    const { account, status, error } = await signIn(username, password);
+    if (!account) return res.status(status).json({ error });
+    res.setHeader('set-cookie', sessionCookie(req, createSession({ role, email: account.login, provider: 'password' })));
+    res.json({ role, user: userFor(role, account.login) });
+  });
+  // Agents change their own password; their other sessions end
+  app.post('/api/auth/password', requireRole('agent'), async (req, res) => {
+    const { current, password } = req.body || {}, a = accountByLogin(req.user.login);
+    if (!await checkPassword(current, a.password)) return res.status(400).json({ error: 'Your current password is wrong' });
+    const problem = passwordProblem(password); if (problem) return res.status(400).json({ error: problem });
+    await setPassword(a.id, password); endSessions(a.login, hash(parseCookies(req.headers.cookie)[COOKIE]));
+    res.json({ ok: true });
   });
   app.post('/api/auth/logout', (req, res) => {
     const token = parseCookies(req.headers.cookie)[COOKIE];

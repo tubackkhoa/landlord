@@ -1,18 +1,47 @@
 // Generic JSON-document store on SQLite (node:sqlite, no native deps).
 // Every resource is a table (id INTEGER PK, data JSON, updated_at).
+// Each agency has its own database file. `db` and `repo` always use the agency of the current request (runAs);
+// outside of one they throw, so code can never read another agency's data by accident.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
 export const RESOURCES = ['landlords', 'tenancies', 'properties', 'applications', 'moves', 'referencing', 'agents', 'certificates', 'policies', 'claims', 'landlord_requests'];
+export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(import.meta.dirname, '../data/platform'));
 
-const file = path.resolve(process.env.DB_FILE || path.join(import.meta.dirname, '../data/app.db'));
-fs.mkdirSync(path.dirname(file), { recursive: true });
-export const db = new DatabaseSync(file);
-db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;');
-for (const r of RESOURCES) db.exec(`CREATE TABLE IF NOT EXISTS ${r} (id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)`);
-db.exec('CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY, property_id INTEGER, name TEXT NOT NULL, mime TEXT NOT NULL, content BLOB NOT NULL)'); // uploaded property documents
-db.exec(`CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, data TEXT NOT NULL)`);
+const SCHEMA = `
+${RESOURCES.map(r => `CREATE TABLE IF NOT EXISTS ${r} (id INTEGER PRIMARY KEY, data TEXT NOT NULL, updated_at TEXT DEFAULT CURRENT_TIMESTAMP);`).join('\n')}
+CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY, property_id INTEGER, name TEXT NOT NULL, mime TEXT NOT NULL, content BLOB NOT NULL); -- uploaded property documents
+CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, role TEXT NOT NULL, email TEXT, provider TEXT, expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS access_requests (id INTEGER PRIMARY KEY, role TEXT NOT NULL, email TEXT NOT NULL, name TEXT, provider TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, last_at TEXT NOT NULL, UNIQUE (role, email));
+CREATE TABLE IF NOT EXISTS gmail (id INTEGER PRIMARY KEY CHECK (id = 1), email TEXT NOT NULL, token TEXT NOT NULL, connected_at TEXT NOT NULL, connected_by TEXT, broken INTEGER NOT NULL DEFAULT 0);
+-- who can sign in as an agent (accounts.js); agent_id is their row in agents
+CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+  agent_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL, last_login_at TEXT);`;
+
+export function openDatabase(file, schema = SCHEMA) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const d = new DatabaseSync(file);
+  d.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;'); d.exec(schema);
+  return d;
+}
+
+// ---------- which agency ----------
+const context = new AsyncLocalStorage(); // { agency, db, origin }
+const open = new Map(); // agency id -> database
+export const agencyFile = id => path.join(DATA_DIR, 'agencies', `${+id}.db`);
+export function runAs(agency, origin, fn) {
+  if (!open.has(agency.id)) open.set(agency.id, openDatabase(agencyFile(agency.id)));
+  return context.run({ agency, origin, db: open.get(agency.id) }, fn);
+}
+export function closeAgency(id) { open.get(id)?.close(); open.delete(id); }
+const current = () => context.getStore() || (() => { throw new Error('No agency selected for this database call'); })();
+export const agency = () => current().agency;
+export const origin = () => current().origin; // e.g. https://oliversuites.smartprop.ai
+export const db = new Proxy({}, { get(_, k) { const d = current().db, v = d[k]; return typeof v === 'function' ? v.bind(d) : v; } });
 
 const check = r => { if (!RESOURCES.includes(r)) throw Object.assign(new Error('unknown resource ' + r), { status: 404 }); return r; };
 const parse = row => row && { ...JSON.parse(row.data), id: row.id };

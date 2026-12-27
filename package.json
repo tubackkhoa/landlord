@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "concurrently -k -n api,web \"node --watch --env-file-if-exists=.env server/index.js\" \"vite\"",
     "server": "node --env-file-if-exists=.env server/index.js",
-    "seed": "node server/seed.js --reset",
+    "seed": "node --env-file-if-exists=.env server/seed.js",
+    "test": "node --test test/*.test.js",
     "build": "vite build"
   },
   "dependencies": {

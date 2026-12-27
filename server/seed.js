@@ -1,10 +1,11 @@
-// Seeds SQLite from data/seed.json (captured from the live site). Runs automatically when the DB is empty.
+// Fills an agency with the Oliver Suites data captured from the live site (data/seed*.json).
+//   npm run seed        creates the agency "oliversuites" if needed (sign in: agent / agent-local), or resets its data
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, repo, RESOURCES } from './db.js';
+import { db, repo, RESOURCES, runAs } from './db.js';
+import { bySubdomain, createAgency } from './agencies.js';
 
-export function seed({ reset = false } = {}) {
-  if (!reset && repo.count('landlords') > 0) return false;
+function seed() {
   const data = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../data/seed.json'), 'utf8'));
   if (data.agents && !Array.isArray(data.agents)) data.agents = data.agents.data || [];
   data.agents = data.agents.map(a => ({ ...a, id: +(a.agent_id ?? a.id) }));
@@ -20,10 +21,12 @@ export function seed({ reset = false } = {}) {
     if (fs.existsSync(f)) { repo.kvSet(role, JSON.parse(fs.readFileSync(f, 'utf8'))); }
   }
   db.exec("DELETE FROM files; DELETE FROM kv WHERE key LIKE 'tenant_state%' OR key LIKE 'landlord_state%'"); // edits made in the app
-  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sessions'").get()) db.exec('DELETE FROM sessions');
+  // the local admin signs in as the first captured agent
+  db.exec('DELETE FROM sessions'); db.prepare("UPDATE accounts SET login = 'agent', agent_id = ? WHERE is_admin = 1").run(data.agents[0].id);
   db.exec('COMMIT');
   console.log('seeded', Object.fromEntries(RESOURCES.map(r => [r, repo.count(r)])));
-  return true;
 }
 
-if (process.argv[1] === import.meta.filename) seed({ reset: process.argv.includes('--reset') });
+const sub = 'oliversuites';
+const a = bySubdomain(sub) || await createAgency({ subdomain: sub, name: 'Oliver Suites Ltd', email: '', logo: '/logo.png', admin: { name: 'Local admin', email: 'agent', password: 'agent-local' } });
+runAs(a, '', seed);

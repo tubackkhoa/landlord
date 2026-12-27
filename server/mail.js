@@ -1,9 +1,9 @@
 // Emails to tenants, sent from the connected Gmail account (gmail.js). Every attempt is kept in tenancy.detail.emails.
-import { repo } from './db.js';
+import { agency, origin, repo } from './db.js';
 import { fail } from './crud.js';
 import { gmailRoutes, gmailStatus, sendGmail } from './gmail.js';
 
-const SETTINGS_PAGE = '/company/glaBPYGy06/agent-manage-company/integrations';
+const SETTINGS_PAGE = '/company/main/agent-manage-company/integrations';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 export function inviteMessage(tenancy, tenant) {
@@ -11,7 +11,7 @@ export function inviteMessage(tenancy, tenant) {
   const agency = company.name || 'Your letting agent';
   const address = [a.address1, a.address2, a.city, a.postcode].filter(Boolean).join(', ');
   const start = new Date(tenancy.tenancy.startDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const link = `${process.env.PUBLIC_URL.replace(/\/+$/, '')}/#/sign-in?role=tenant`;
+  const link = `${origin()}/#/sign-in?role=tenant`;
   const lines = [
     `Dear ${tenant.contactDetails?.forename || tenant.contactDetails?.fullname || 'tenant'},`,
     `${agency} has added you to the tenancy at ${address}, starting on ${start}.`,
@@ -27,7 +27,7 @@ export function inviteMessage(tenancy, tenant) {
 }
 
 const testMessage = () => {
-  const name = repo.kvGet('company')?.name || 'Oliver Suites', text = `Gmail is connected. ${name} can now email tenants from this address.`;
+  const name = repo.kvGet('company')?.name || agency().name, text = `Gmail is connected. ${name} can now email tenants from this address.`;
   return { fromName: name, subject: 'Test email: Gmail is connected', text, html: `<p>${esc(text)}</p>` };
 };
 

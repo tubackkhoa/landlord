@@ -55,6 +55,7 @@ function addedBy(id, user) {
 }
 
 export function buildTenancy(b, prev, prop, user) {
+  const company = repo.kvGet('company');
   if (!FIELDS.some(k => k in b)) fail(400, `Send at least one of: ${FIELDS.join(', ')}`);
   const pt = prev?.tenancy || {}, pd = prev?.detail || {}, pm = pd.main || {};
   const day = v => v?.slice(0, 10) || null;
@@ -82,13 +83,13 @@ export function buildTenancy(b, prev, prop, user) {
   return {
     ...prev,
     tenancy: {
-      companyId: 2653, isRenewal: false, ums: { enabled: true, moveOutExistsWithinWindow: false, canCreateMoveOut: false }, landlordSigningContract: true, offerLetter: { enabled: false, signed: false }, moveInMoniesPaymentMethod: 'external', room: null, isAssuredTenancyTransition: false,
+      companyId: company.id, isRenewal: false, ums: { enabled: true, moveOutExistsWithinWindow: false, canCreateMoveOut: false }, landlordSigningContract: true, offerLetter: { enabled: false, signed: false }, moveInMoniesPaymentMethod: 'external', room: null, isAssuredTenancyTransition: false,
       ...pt, type, startDate, endDate, tenancyEndDate, stage, serviceLevel, isRenewal: !!pick('isRenewal', pt.isRenewal),
       contractSignedByLandlord: stageChanged ? signed : pt.contractSignedByLandlord,
       landlords: moved ? (prop.landlordIds || []).map(() => ({ signed })) : stageChanged ? (pt.landlords || []).map(l => ({ ...l, signed })) : pt.landlords,
       tenants: !touched || (!tenants.length && pt.tenants?.length) ? pt.tenants : tenants.map(t => ({ stage: t.stage, needsGuarantor: t.needsGuarantor, guarantor: t.guarantor, moveInMoniesStatus: 'notApplicable' })),
     },
-    property: moved ? { address: { ...prop.address }, id: prop.id, url: `/api/v2/company/2653/property/${prop.id}`, companyId: 2653, archived: !!prop.archived, companyName: 'Oliver Suites Ltd', lastTenancyId: null, lastTenancy: null, score: null } : prev.property,
+    property: moved ? { address: { ...prop.address }, id: prop.id, url: `/api/v2/company/${company.id}/property/${prop.id}`, companyId: company.id, archived: !!prop.archived, companyName: company.name, lastTenancyId: null, lastTenancy: null, score: null } : prev.property,
     detail: {
       ...pd,
       main: {

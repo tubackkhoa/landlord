@@ -3,7 +3,7 @@
 import { db, repo, RESOURCES } from './db.js';
 import { agentOf, buildTenancy } from './crud-tenancy.js';
 
-const COMPANY = { id: 2653, name: 'Oliver Suites Ltd' };
+const company = () => { const c = repo.kvGet('company'); return { id: c.id, name: c.name }; };
 export const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 export const isEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e || '');
 const need = (o, fields) => { for (const [k, label] of Object.entries(fields)) if (o[k] == null || !String(o[k]).trim()) fail(400, `${label} is required`); };
@@ -27,7 +27,7 @@ function splitName(name) { const p = name.trim().split(/\s+/); return { forename
 const RULES = {
   landlords: {
     build(b, prev) {
-      const n = { companyName: null, phone: '', companyId: COMPANY.id, company: COMPANY, amlCheck: null, aml: { amlCheck: null, supportsAml: true }, propertyIds: [], ...prev, ...b };
+      const n = { companyName: null, phone: '', companyId: company().id, company: company(), amlCheck: null, aml: { amlCheck: null, supportsAml: true }, propertyIds: [], ...prev, ...b };
       need(n, { name: 'Name', email: 'Email' }); if (!isEmail(n.email)) fail(400, 'Email is not valid');
       n.name = n.name.trim(); n.email = n.email.trim();
       n.address = { address1: '', address2: '', city: '', postcode: '', country: null, ...prev?.address, ...b.address };
@@ -58,7 +58,7 @@ const RULES = {
         landlordIds: b.landlordIds ? idList(b.landlordIds, 'landlords', 'Landlords') : prev?.landlordIds || [],
         tenancyIds: prev?.tenancyIds || [], currentTenancies: prev?.currentTenancies || [] }; // derived from tenancies
       oneOf(n.serviceLevel, ['MANAGED_AND_RENT_COLLECTION', 'LET', 'RENT_COLLECTION'], 'Service level');
-      n.detail = { files: [], bedrooms: -1, furnishing: null, isHmo: false, facilities: [], propertyRegistrationStatus: 'window_not_open', companyId: COMPANY.id, ...prev?.detail, ...b.detail, ...address,
+      n.detail = { files: [], bedrooms: -1, furnishing: null, isHmo: false, facilities: [], propertyRegistrationStatus: 'window_not_open', companyId: company().id, ...prev?.detail, ...b.detail, ...address,
         propertyService: { mpan: null, mprn: null, billResponsibility: 'tenant', ...prev?.detail?.propertyService, ...b.detail?.propertyService }, managementServiceLevel: n.serviceLevel, archived: n.archived };
       return n;
     },
@@ -117,8 +117,8 @@ const RULES = {
   },
 
   applications: {
-    build(b, prev) {
-      const n = { agentEmail: repo.kvGet('session')?.user?.email || null, applicantAddress: {}, applicantPhoneNumber: '', dateFormSent: new Date().toISOString(), applicationIsComplete: false, status: 'active', analysis: { score: null, status: 'unscored' }, ...prev, ...b };
+    build(b, prev, ctx) {
+      const n = { agentEmail: ctx.user?.email || null, applicantAddress: {}, applicantPhoneNumber: '', dateFormSent: new Date().toISOString(), applicationIsComplete: false, status: 'active', analysis: { score: null, status: 'unscored' }, ...prev, ...b };
       need(n, { applicantName: 'Applicant name', applicantEmail: 'Applicant email' }); if (!isEmail(n.applicantEmail)) fail(400, 'Applicant email is not valid');
       oneOf(n.status, ['active', 'archived'], 'Status'); validDate(n.dateFormSent, 'Date sent');
       const p = property(n.propertyId); return { ...n, propertyId: p.id, propertyAddress: lineAddr(p.address) };
