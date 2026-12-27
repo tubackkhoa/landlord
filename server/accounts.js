@@ -7,10 +7,38 @@ const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
 export const accountByLogin = login => db.prepare('SELECT * FROM accounts WHERE login = ?').get(String(login ?? '').trim());
 export const endSessions = (login, keepToken = '') => db.prepare("DELETE FROM sessions WHERE role = 'agent' AND email = ? COLLATE NOCASE AND token <> ?").run(login, keepToken);
 
-export async function addAccount({ login, password, isAdmin = false, agentId }) {
-  const hash = await hashPassword(password);
+const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+export const accountOf = agentId => db.prepare('SELECT * FROM accounts WHERE agent_id = ?').get(agentId);
+
+export function insertAccount({ login, hash, isAdmin = false, agentId }) {
+  if (accountByLogin(login)) fail(409, `Someone else already signs in as ${login.trim()}`);
   const { lastInsertRowid } = db.prepare('INSERT INTO accounts (login, password, is_admin, agent_id, created_at) VALUES (?, ?, ?, ?, ?)').run(login.trim(), hash, isAdmin ? 1 : 0, agentId, new Date().toISOString());
   return Number(lastInsertRowid);
+}
+export const addAccount = async ({ password, ...a }) => insertAccount({ ...a, hash: await hashPassword(password) });
+
+// An agency always keeps one admin who can sign in
+function needsAnotherAdmin(a) {
+  if (a.is_admin && a.active && !db.prepare('SELECT 1 FROM accounts WHERE is_admin = 1 AND active = 1 AND id <> ?').get(a.id)) fail(409, 'This is the only admin who can sign in. Make someone else an admin first');
+}
+export function setAccess(a, { isAdmin = !!a.is_admin, active = !!a.active }, user) {
+  if (!active && a.id === user?.accountId) fail(409, 'You cannot turn off your own access');
+  if (!isAdmin || !active) needsAnotherAdmin(a);
+  db.prepare('UPDATE accounts SET is_admin = ?, active = ? WHERE id = ?').run(isAdmin ? 1 : 0, active ? 1 : 0, a.id);
+  if (!active) endSessions(a.login);
+}
+// Called when an agent's row is changed or deleted, whichever way that happens (crud.js)
+export function agentEmailChanged(agentId, email) {
+  const a = accountOf(agentId);
+  if (!a || !a.login.includes('@') || !email || a.login.toLowerCase() === email.toLowerCase()) return; // a plain username stays
+  if (accountByLogin(email)) fail(409, `Someone else already signs in as ${email}`);
+  db.prepare('UPDATE accounts SET login = ? WHERE id = ?').run(email, a.id);
+  db.prepare("UPDATE sessions SET email = ? WHERE role = 'agent' AND email = ? COLLATE NOCASE").run(email, a.login);
+}
+export function agentRemoved(agentId, user) {
+  const a = accountOf(agentId); if (!a) return;
+  if (a.id === user?.accountId) fail(409, 'You cannot delete your own user');
+  needsAnotherAdmin(a); endSessions(a.login); db.prepare('DELETE FROM accounts WHERE id = ?').run(a.id);
 }
 export async function setPassword(id, password) { db.prepare('UPDATE accounts SET password = ? WHERE id = ?').run(await hashPassword(password), id); }
 

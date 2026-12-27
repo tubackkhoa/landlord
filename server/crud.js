@@ -2,6 +2,7 @@
 // and links between landlords <-> properties <-> tenancies (kept in sync on both sides).
 import { db, repo, RESOURCES } from './db.js';
 import { agentOf, buildTenancy } from './crud-tenancy.js';
+import { agentEmailChanged, agentRemoved } from './accounts.js';
 
 const company = () => { const c = repo.kvGet('company'); return { id: c.id, name: c.name }; };
 export const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -187,8 +188,8 @@ const RULES = {
       if (where('agents', a => a.id !== prev?.id && (a.email || '').toLowerCase() === n.email.toLowerCase()).length) fail(409, 'Another user already has that email');
       return n;
     },
-    after(n, prev) { if (!prev) save('agents', n.id, { agent_id: String(n.id), user_id: String(n.id) }); },
-    remove(a, ctx) { if (a.id === ctx.user?.id || String(a.user_id) === String(ctx.user?.id)) fail(409, 'You cannot delete your own user'); },
+    after(n, prev) { if (!prev) save('agents', n.id, { agent_id: String(n.id), user_id: String(n.id) }); else agentEmailChanged(n.id, n.email); },
+    remove(a, ctx) { if (a.id === ctx.user?.id || String(a.user_id) === String(ctx.user?.id)) fail(409, 'You cannot delete your own user'); agentRemoved(a.id, ctx.user); },
   },
 
   referencing: {
