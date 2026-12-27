@@ -1,19 +1,19 @@
-// Platform site (smartprop.ai/admin): manages agencies. One admin, set by PLATFORM_ADMIN_USERNAME / PLATFORM_ADMIN_PASSWORD.
-// Changing that password signs out every session.
+// Platform site (smartprop.ai/admin): manages agencies. One super admin, set by PLATFORM_ADMIN_USERNAME and
+// PLATFORM_ADMIN_PASSWORD_HASH (made by `npm run hash-password`). Changing the password signs out every session.
 import crypto from 'node:crypto';
 import express from 'express';
 import { db, repo, runAs } from './db.js';
 import { agencyOrigin, checkSubdomain, createAgency, deleteAgency, getAgency, listAgencies, platformDb, updateAgency } from './agencies.js';
 import { endSessions, setPassword } from './accounts.js';
 import { cookie, parseCookies } from './auth.js';
-import { countTry, randomPassword, tooManyTries } from './passwords.js';
+import { checkPassword, countTry, isHash, randomPassword, tooManyTries } from './passwords.js';
 
 const COOKIE = 'platform_session', HOURS = 12;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const sha = s => crypto.createHash('sha256').update(String(s ?? '')).digest();
-const credentials = () => { const { PLATFORM_ADMIN_USERNAME: username, PLATFORM_ADMIN_PASSWORD: password } = process.env; return username && password ? { username, password } : null; };
+const credentials = () => { const { PLATFORM_ADMIN_USERNAME: username, PLATFORM_ADMIN_PASSWORD_HASH: hash } = process.env; return username && isHash(hash) ? { username, hash } : null; };
 // The stored value depends on the password too, so old sessions stop working when it changes
-const tokenHash = token => crypto.createHmac('sha256', sha(credentials().password)).update(token).digest('hex');
+const tokenHash = token => crypto.createHmac('sha256', sha(credentials().hash)).update(token).digest('hex');
 const sessionOf = req => {
   const token = credentials() && parseCookies(req.headers.cookie)[COOKIE];
   return token ? platformDb.prepare('SELECT token FROM sessions WHERE token = ? AND expires_at > ?').get(tokenHash(token), Date.now()) : null;
@@ -47,10 +47,10 @@ const r = express.Router();
 platformApp.use('/api/platform', express.json({ limit: '20kb' }), r);
 
 r.get('/me', (req, res) => res.json({ signedIn: !!sessionOf(req) }));
-r.post('/login', (req, res) => {
+r.post('/login', async (req, res) => {
   const c = credentials() || fail(503, "Platform sign-in hasn't been set up yet"), b = body(req), key = 'platform';
   if (tooManyTries(key)) fail(429, 'Too many wrong passwords. Try again in 15 minutes');
-  const ok = [crypto.timingSafeEqual(sha(b.username), sha(c.username)), crypto.timingSafeEqual(sha(b.password), sha(c.password))].every(Boolean);
+  const ok = [crypto.timingSafeEqual(sha(b.username), sha(c.username)), await checkPassword(b.password, c.hash)].every(Boolean);
   countTry(key, ok);
   if (!ok) fail(401, 'Wrong username or password');
   const token = crypto.randomBytes(32).toString('base64url');

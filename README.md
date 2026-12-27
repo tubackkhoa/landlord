@@ -57,7 +57,7 @@ To test locally without a provider, `node tools/dev-session.mjs oliversuites ten
 
 ```bash
 npm install
-cp .env.example .env   # set PLATFORM_ADMIN_USERNAME and PLATFORM_ADMIN_PASSWORD
+cp .env.example .env   # set PLATFORM_ADMIN_USERNAME, and PLATFORM_ADMIN_PASSWORD_HASH from `npm run hash-password`
 npm run seed           # creates the agency "oliversuites" from data/seed*.json, or resets its data
 npm run dev            # API on :3001 + Vite on :5173
 npm test
@@ -113,6 +113,7 @@ Live at https://smartprop.ai (platform) and https://oliversuites.smartprop.ai.
 
 The app (`/home/landlord`) runs as the systemd service `landlord` on internal port 3001. Its settings are in `/etc/landlord.env` (same names as `.env.example`). Caddy passes every `smartprop.ai` address to it (`deploy/smartprop.caddy`).
 
+- **Super admin password:** run `npm run hash-password` in `/home/landlord`, put the line it prints in `/etc/landlord.env` in place of the old one, then `systemctl restart landlord`. This signs out all platform sessions.
 - **DNS (Cloudflare):** `smartprop.ai` and `*.smartprop.ai` both point at the server, proxied, with SSL mode **Full**.
 - **Google and Facebook:** the return addresses registered with them are on `OAUTH_ORIGIN`.
 

@@ -11,6 +11,7 @@ export async function hashPassword(password) {
   const salt = crypto.randomBytes(16);
   return `${salt.toString('base64')}:${(await scrypt(password, salt, 32, OPTIONS)).toString('base64')}`;
 }
+export const isHash = s => /^[A-Za-z0-9+/]{22}==:[A-Za-z0-9+/]{43}=$/.test(s || '');
 const NOBODY = await hashPassword(randomPassword()); // compared when the account doesn't exist, so the answer takes as long
 export async function checkPassword(password, stored) {
   const [salt, hash] = (stored || NOBODY).split(':').map(x => Buffer.from(x, 'base64'));

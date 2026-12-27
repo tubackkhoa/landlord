@@ -7,7 +7,8 @@
     "server": "node --env-file-if-exists=.env server/index.js",
     "seed": "node --env-file-if-exists=.env server/seed.js",
     "test": "node --test test/*.test.js",
-    "build": "vite build"
+    "build": "vite build",
+    "hash-password": "node tools/hash-password.mjs"
   },
   "dependencies": {
     "express": "^5.3.0",
