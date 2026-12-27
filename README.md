@@ -1,19 +1,28 @@
-# Oliver Suites portal clone
+# SmartProp
 
-A local, working copy of the Oliver Suites Goodlord portal (lettings management). It was built by crawling the live site and recording its API responses, which seed a local SQLite database.
+One app that runs the lettings portals of many agencies. Each agency has its own address, its own data and its own agent accounts; they only share the code.
 
-It has the three account types of the original. Each one only sees its own pages, and any other account's URL shows "Page not found".
+| Address | What it is |
+|---|---|
+| `smartprop.ai/admin` | Platform dashboard: add, edit, suspend and delete agencies |
+| `<agency>.smartprop.ai` | The agency's portal for its agents, tenants and landlords |
+| `<agency>.smartprop.ai/admin` | The agency's admin page: accounts of its agents |
+| any other subdomain | Not found |
+
+A new agency works as soon as it is created in the dashboard. The portal started as a copy of the Oliver Suites Goodlord portal, which is now the first agency (`oliversuites`).
+
+Each agency has three account types. Each one only sees its own pages, and any other account's URL shows "Page not found".
 
 | Account | Home page | Main features |
 |---|---|---|
-| Agent | `#/company/glaBPYGy06/agent_home` | Dashboard, landlords, properties and certificates, tenancies, applications, referencing, utilities, rent protection, company settings, search |
+| Agent | `#/company/main/agent_home` | Dashboard, landlords, properties and certificates, tenancies, applications, referencing, utilities, rent protection, company settings, search |
 | Tenant | `#/tenant_home` | Tenancy overview and documents, action centre, application wizard, broadband offers, guarantor request, settings |
 | Landlord | `#/landlord-hub/home` | Action centre (sign rental contract), property portfolio, property detail (overview, tenancies, terms of business, utilities), insurance and certificate uploads, settings |
 
 ## Signing in
 
 - **Tenants and landlords** use social login (Google, Facebook). The verified email address from the provider must match the email on a tenant or landlord record. Anyone else gets no access, and a sign-in request appears for agents on the Home, Landlords and Tenancies pages to approve or decline. Each person sees only their own data.
-- **Agents** sign in with the username and password set in `AGENT_USERNAME` and `AGENT_PASSWORD`. Agent sign-in is closed until both are set.
+- **Agents** sign in with their own username or email and password. All agents of an agency share its landlords, tenants and properties. Admins also manage the accounts, at `/admin`.
 
 To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
 
@@ -22,14 +31,14 @@ To turn on a provider, copy `.env.example` to `.env` and fill in its id and secr
 Agents can email tenants a sign-in link when adding a tenancy, and again from the tenancy page, where the result for each tenant is shown. Emails are sent from a Gmail account through the Gmail API, because the server's host blocks SMTP. To set it up:
 
 1. In the Google Cloud project used for social login, enable the Gmail API, add the `gmail.send` scope, and publish the app (in Testing, access ends after 7 days).
-2. Add `<PUBLIC_URL>/api/gmail/callback` to the client's authorised redirect URIs.
-3. Sign in as an agent, open Manage branch > Integrations, click **Connect Gmail**, then **Send a test email**.
+2. Add `<OAUTH_ORIGIN>/api/gmail/callback` to the client's authorised redirect URIs.
+3. In each agency, sign in as an agent, open Manage branch > Integrations, click **Connect Gmail**, then **Send a test email**.
 
 The connection is stored encrypted with a key made from `GOOGLE_CLIENT_SECRET`. Changing that secret, or the Gmail password, means connecting again.
 
 ## Local sign-in
 
-To test locally without a provider, `node tools/dev-session.mjs tenant <email>` prints a session cookie for your local database.
+To test locally without a provider, `node tools/dev-session.mjs oliversuites tenant <email>` prints a session cookie for your local database.
 
 ## Stack
 
@@ -37,28 +46,36 @@ To test locally without a provider, `node tools/dev-session.mjs tenant <email>` 
 - **Backend:** Express 5, with SQLite through Node's built-in `node:sqlite` (no native module to install).
 - **Requirements:** Node.js 22.13 or newer (Node 26 is used in development).
 
+## How agencies are kept apart
+
+- `server/agencies.js` looks up the agency from the host name. Unknown or suspended ones stop there with a 404.
+- The request then runs inside `runAs(agency)`. `db` and `repo` use that agency's own SQLite file, and throw outside of `runAs`.
+- Sessions are stored in the agency's file, so a cookie from one agency is useless at another.
+- Files: `data/platform/platform.db` (list of agencies) and `data/platform/agencies/<id>.db`. Deleted agencies are moved to `data/platform/deleted/`.
+
 ## Setup
 
 ```bash
 npm install
-npm run seed     # optional: (re)create data/app.db from data/seed*.json
-npm run dev      # API on :3001 + Vite on :5173
+cp .env.example .env   # set PLATFORM_ADMIN_USERNAME and PLATFORM_ADMIN_PASSWORD
+npm run seed           # creates the agency "oliversuites" from data/seed*.json, or resets its data
+npm run dev            # API on :3001 + Vite on :5173
+npm test
 ```
 
-Open http://localhost:5173 and pick an account type. The database is created and seeded automatically on first start. `npm run seed` resets it, discarding any changes made in the app.
-
-| Script | What it does |
-|---|---|
-| `npm run dev` | API (auto-reload) and Vite dev server together |
-| `npm run build` | Build the frontend into `dist/` |
-| `npm run server` | Run the API alone; it also serves `dist/` if it exists |
-| `npm run seed` | Reset the database from the seed files |
+- http://localhost:5173/admin: platform dashboard
+- http://oliversuites.localhost:5173: the agency (username `agent`, password `agent-local`), and `/admin` for its admin page
 
 ## Project layout
 
 ```
 server/
-  index.js            Express app: auth, agent API, generic CRUD (/api/:resource), serves dist/
+  index.js            Express app: picks the site, agent API, generic CRUD (/api/:resource), serves dist/
+  agencies.js         List of agencies: host name lookup, create, rename, suspend, delete
+  platform.js         Platform dashboard API (smartprop.ai only)
+  admin.js            Agency admin API (accounts)
+  accounts.js         Agent accounts; passwords.js hashes them and limits guesses
+  oauth-relay.js      Passes Google/Facebook answers from the shared address to the right agency
   auth.js             Sessions, matching people to records by email, requireRole guard, /api/auth/*
   oauth.js            Social login providers and callback
   access.js           Sign-in requests from people without a record (approve / decline)
@@ -71,7 +88,10 @@ server/
   routes/tenant.js    /api/tenant/*   (tenant only)
   routes/landlord.js  /api/landlord/* (landlord only)
 src/
-  main.jsx            All routes, grouped per account type
+  main.jsx            Picks the app for the address: Portal, admin/ or platform/
+  Portal.jsx          All portal routes, grouped per account type
+  admin/              Agency admin page
+  platform/           Platform dashboard
   auth/               Session context, sign-in page, role guards
   components/         Shared UI (Page, Card, Tabs, DataTable, Modal, ...) and the agent layout
   pages/              Agent pages
@@ -79,36 +99,33 @@ src/
   landlord/           Landlord layout and pages
   lib/api.js          fetch helper, useApi hook, formatters
   lib/tenancy.js      Deposit and name rules shared by the forms and the API
-data/                 Seed data captured from the live site (app.db is generated, not committed)
+deploy/               Caddy configuration of the server
+test/                 Tests of the real server, on throwaway data
+data/                 Seed data captured from the live site (platform/ is generated, not committed)
 tools/                Crawlers used to capture the data (see below)
 ```
 
-To add a page, create a component, add a `<Route>` inside the right `RoleRoutes` block in `src/main.jsx`, and add an endpoint behind that role's guard in `server/`.
+To add a page, create a component, add a `<Route>` inside the right `RoleRoutes` block in `src/Portal.jsx`, and add an endpoint behind that role's guard in `server/`.
 
 ## Production
 
-Live at https://land.smartprop.ai.
+Live at https://smartprop.ai (platform) and https://oliversuites.smartprop.ai.
 
-`npm run build`, then run `HOST=127.0.0.1 PORT=3001 node server/index.js`. A single process serves both the pages and the API.
+The app (`/home/landlord`) runs as the systemd service `landlord` on internal port 3001. Its settings are in `/etc/landlord.env` (same names as `.env.example`). Caddy passes every `smartprop.ai` address to it (`deploy/smartprop.caddy`).
 
-On the server, the app (`/home/landlord`) runs as the systemd service `landlord` on internal port 3001. Caddy listens on ports 80 and 443, handles HTTPS, and sends each domain to its own app. To add another website:
+- **DNS (Cloudflare):** `smartprop.ai` and `*.smartprop.ai` both point at the server, proxied, with SSL mode **Full**.
+- **Google and Facebook:** the return addresses registered with them are on `OAUTH_ORIGIN`.
 
-1. Run it on its own internal port.
-2. Copy `/etc/caddy/sites/landlord.caddy` to `/etc/caddy/sites/<name>.caddy`, set the domain and port, and remove the old-IP redirect block.
-3. Point the domain's DNS at the server, then run `systemctl reload caddy`.
-
-Sign-in settings live in `/etc/landlord.env` (same names as `.env.example`), read by the `landlord` service.
-
-To update this app, push to `main`, then:
+To update, push to `main`, then:
 
 ```bash
-npm run build
+npm test && npm run build
 rsync -az --delete -e "ssh -i ~/.ssh/viettel" dist/ root@139.59.246.72:/home/landlord/dist/
 ssh -i ~/.ssh/viettel root@139.59.246.72 \
   'cd /home/landlord && git pull && npm ci --omit=dev && systemctl restart landlord'
 ```
 
-Add `node server/seed.js --reset` before the restart to reset the data. Logs: `journalctl -u landlord -f`.
+Logs: `journalctl -u landlord -f`. To back up, copy each database with `VACUUM INTO`, not `cp`, while the app runs.
 
 ## Re-capturing data from the live site
 
