@@ -1,8 +1,9 @@
-// Landlord hub pages: home (action centre, portfolio, offers, insights, NPS), property detail tabs, contract signing, settings.
+// Landlord hub pages: home (action centre, portfolio), property detail tabs, contract signing, settings.
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { FaBolt, FaTag, FaHome, FaFilter, FaShieldAlt, FaUmbrella, FaLeaf, FaFire, FaLightbulb, FaFilePdf, FaUpload, FaPen, FaTrash, FaCalendarAlt, FaChevronDown, FaChevronUp, FaArrowCircleRight, FaClock, FaUserCheck, FaUser, FaMinusCircle, FaTimesCircle } from 'react-icons/fa';
+import { FaBolt, FaHome, FaFilter, FaShieldAlt, FaUmbrella, FaLeaf, FaFire, FaLightbulb, FaFilePdf, FaUpload, FaPen, FaTrash, FaCalendarAlt, FaChevronDown, FaChevronUp, FaClock, FaUserCheck, FaUser, FaMinusCircle } from 'react-icons/fa';
 import { Page, Card, Badge, Button, Tabs, Modal, NotFound } from '../components/ui';
+import { ContactCard, hasContact } from '../components/SiteInfo';
 import { api, useApi, fmtDate, money, titleCase, UTILITY_STATUS } from '../lib/api';
 import { useSession } from '../auth/session';
 
@@ -13,12 +14,6 @@ const TTYPE = { ast: 'AST', assured: 'Assured Tenancy' };
 const TSTATUS = { past: ['Completed', 'grey'], current: ['Active tenancy', 'green'], upcoming: ['Upcoming', 'blue'], openApplication: ['Open application', 'blue'] };
 const ACTION = { signTenancyAgreement: 'Sign Rental Contract', signTermsOfBusiness: 'Sign Terms of Business', amlCheck: 'Complete AML check' };
 const DOCS = { epc: ['EPC', FaLeaf], gasSafety: ['Gas safety', FaFire], eicr: ['EICR', FaLightbulb] };
-const OFFERS = [
-  { brand: 'hammock', title: 'Making Tax Digital for landlords', text: 'HMRC-recognised software for MTD. Get 10% off monthly and annual plans.', cta: 'Claim offer', href: 'https://www.usehammock.com/' },
-  { banner: 'Exclusive Member Discount', title: 'Landlord Offers', text: "We've partnered with trusted brands to support you as a landlord.", cta: 'Get deals', href: 'https://www.goodlord.co/landlord-offers' },
-  { title: "Don't see an offer?", text: "We're always looking to expand our perks. Tell us what discounts you would like to see.", cta: "Tell us what you'd like", href: 'https://forms.gle/S8CXzeDPUMHB8GW96' },
-];
-
 // Runs a save, shows the server's message if it is refused
 function useSave() {
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
@@ -36,11 +31,10 @@ export function LandlordHubHome() {
   const { data, reload } = useApi('/landlord/home', { q, company: filter.company.join(','), hmo: filter.hmo.join(',') });
   const nav = useNavigate();
   if (!data) return null;
-  const nps = async score => { await api('/landlord/nps', { method: 'POST', body: { score } }); reload(); };
   return (
     <Page>
       <h1 className="ll-title">Welcome back to your landlord hub</h1>
-      <div className="ll-grid">
+      <div className={'ll-grid' + (hasContact() ? '' : ' one')}>
         <div>
           <Card title={<><FaBolt /> Action centre</>}>
             <p>We're centralising your tasks, starting with Terms of Business, Rental Contract signing, and AML checks. For all other actions, please continue to check your email.</p>
@@ -84,28 +78,8 @@ export function LandlordHubHome() {
             );
           })}
         </div>
-        <div>
-          <Card title={<><FaTag /> Partner Offers</>}>
-            {OFFERS.map(o => (<div key={o.title}>
-              {o.banner && <div className="ll-banner">{o.banner}</div>}
-              <div className="ll-box ll-offer">
-                {o.brand && <div className="ll-hammock">hammock<small>usehammock.com</small></div>}
-                <b>{o.title}</b><p>{o.text}</p>
-                <a href={o.href} target="_blank" rel="noreferrer"><FaArrowCircleRight /> {o.cta}</a>
-              </div></div>))}
-          </Card>
-          <Card title="Latest insights" extra={<a href="https://blog.goodlord.co/" target="_blank" rel="noreferrer">View all</a>}>
-            {data.blog.map(b => <a key={b.url} className="ll-insight" href={b.url} target="_blank" rel="noreferrer"><b>{b.title}</b><div className="muted">{new Date(b.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</div></a>)}
-          </Card>
-        </div>
+        {hasContact() && <div><ContactCard /></div>}
       </div>
-      {data.settings.npsResponse.shouldShow && (
-        <div className="ll-nps">
-          <div><h3>How likely are you to recommend Goodlord?</h3><div>0 = Not at all likely, 10 = Extremely likely</div></div>
-          <div className="ll-nps-scores">{[...Array(11).keys()].map(n => <button key={n} onClick={() => nps(n)}>{n}</button>)}</div>
-          <button className="ll-nps-x" title="Dismiss" onClick={() => nps(null)}><FaTimesCircle /></button>
-        </div>
-      )}
       {open && <FilterModal companies={data.companies} value={filter} onClose={() => setOpen(false)} onApply={v => { setFilter(v); setOpen(false); }} />}
     </Page>
   );

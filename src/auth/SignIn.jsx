@@ -4,6 +4,7 @@ import { FaFacebook } from 'react-icons/fa';
 import { FcGoogle } from 'react-icons/fc';
 import { useSession, ROLE_HOME } from './session';
 import { AuthTop, Button } from '../components/ui';
+import { SiteFooter } from '../components/SiteInfo';
 import { api } from '../lib/api';
 
 const OPTIONS = [['agent', "I'm an agent"], ['tenant', "I'm a tenant"], ['landlord', "I'm a landlord"]];
@@ -60,6 +61,7 @@ export default function SignIn() {
         {social && providers?.length === 0 && <p className="error">Social sign-in hasn't been set up yet.</p>}
         {social && providers?.length > 0 && <p className="social-note muted">Use the account with the email address your letting agent has for you.</p>}
       </div>
+      <SiteFooter />
     </div>
   );
 }

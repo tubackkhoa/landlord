@@ -149,9 +149,9 @@ r.get('/home', (req, res) => {
     && (!companies || companies.includes(p.company.id)) && (!types || types.includes(p.isHmo ? 'hmo' : 'nonHmo')));
   const list = [...new Map((everything.length ? everything.map(p => p.company) : myLandlords(req).map(company)).map(x => [x.id, x])).values()];
   res.json({
-    blog: c.blog || [], companies: list, properties, actions: actionsOf(req, all),
+    companies: list, properties, actions: actionsOf(req, all),
     summary: list.map(x => ({ companyId: x.id, propertyCount: everything.filter(p => p.company.id === x.id).length, landlordIdentityCheck: myLandlords(req).find(l => l.amlCheck)?.amlCheck ?? null })),
-    settings: { ...c.settings, npsResponse: { shouldShow: state(req).nps == null } },
+    settings: c.settings || {},
   });
 });
 
@@ -215,13 +215,6 @@ r.post('/tenancy/:id/sign', (req, res) => {
   }
   setState(req, { signed: { ...state(req).signed, [tenancy.id]: signedAt } });
   res.json({ signedAt });
-});
-
-r.post('/nps', (req, res) => {
-  const score = req.body?.score ?? null;
-  if (score !== null && !(Number.isInteger(score) && score >= 0 && score <= 10)) fail(400, 'score must be 0 to 10');
-  setState(req, { nps: score ?? 'dismissed' });
-  res.json({ ok: true });
 });
 
 // Contact details, one per landlord record. The email is the sign-in identity, so only the agent can change it.

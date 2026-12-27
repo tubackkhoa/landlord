@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test'; import assert from 'node:assert/strict'; import { startServer } from './helpers.js';
+import fs from 'node:fs'; import { after, before, test } from 'node:test'; import assert from 'node:assert/strict'; import { startServer } from './helpers.js';
 import { COLOURS, DEFAULT_THEME, contrast, themeVars } from '../shared/theme.js';
 let s, ann; const U = '/api/admin/branding', THEME = { brand: '#FFDD00', link: '#ffee88', menu: '#ffffff', layout: 'top', corners: 'square' }; before(async () => { s = await startServer(); ann = await s.login('alpha', 'ann@alpha.co', 'alpha-password'); }); after(() => s.stop());
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', context = sub => s.req(`${sub}.test.local`, 'GET', '/api/context').then(r => r.json.agency);
@@ -24,4 +24,16 @@ test('text stays readable on any colour', () => {
     assert(contrast(v['--teal'], v['--on-teal']) >= 3.8, c); assert(contrast(v['--navy'], '#ffffff') >= 4.5, c); assert(contrast(v['--sidebar-active'], v['--sidebar-strong']) >= 3, c); assert(contrast(v['--sidebar'], v['--sidebar-muted']) >= 3, c);
   }
   assert.deepEqual(themeVars(null), {});
+});
+test('site details: public, checked, and never from another agency', async () => {
+  const D = '/api/admin/site-details', good = { legalName: 'Alpha Homes Ltd', companyNumber: '123', regulation: 'Member of a scheme.\nLine two', privacyUrl: 'https://alpha.co/privacy', email: 'help@alpha.co', phone: '+44 (0)20 7946 0000', extra: 'x', helpUrl: '' };
+  assert.equal((await context('alpha')).details, null); const r = await ann('PUT', D, good); assert.equal(r.status, 200); const { extra, helpUrl, ...kept } = good; assert.deepEqual((await context('alpha')).details, kept); assert.equal((await context('beta')).details, null);
+  for (const b of [{ privacyUrl: 'javascript:alert(1)' }, { helpUrl: 'alpha.co' }, { email: 'a@b.co?bcc=x@y.co' }, { phone: 'call me' }, { legalName: 5 }, { regulation: 'x'.repeat(1501) }]) assert.equal((await ann('PUT', D, b)).status, 400, JSON.stringify(b).slice(0, 60));
+  assert.deepEqual((await context('alpha')).details, kept); assert.equal((await s.req('alpha.test.local', 'PUT', D, good)).status, 401);
+  const adm = await s.login('alpha', 'adm@alpha.co', (await ann('POST', '/api/admin/people/' + (await ann('GET', '/api/admin/people')).json.people.find(p => p.login === 'adm@alpha.co').id + '/password')).json.password); assert.equal((await adm('PUT', D, good)).status, 403);
+  await ann('PUT', '/api/admin/branding', { theme: null }); assert.deepEqual((await context('alpha')).details, kept, 'the look and the details are separate');
+});
+test("no other company's name or links are left in the pages", () => {
+  const files = fs.readdirSync('src', { recursive: true }).filter(f => /\.(jsx?|css)$/.test(f)); assert(files.length > 20);
+  for (const f of files) assert.doesNotMatch(fs.readFileSync('src/' + f, 'utf8').replaceAll('goodlordFee', ''), /goodlord|hammock|836727|8933499/i, f);
 });

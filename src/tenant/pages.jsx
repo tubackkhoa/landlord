@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FaClock, FaCheckCircle, FaChevronRight, FaWifi, FaExclamationCircle } from 'react-icons/fa';
 import { Page, Card, Tabs, Button, Badge, Modal, DataTable, NotFound } from '../components/ui';
-import { useApi, api, fmtDate, money, addr } from '../lib/api';
+import { site, useApi, api, fmtDate, money, addr } from '../lib/api';
+import { ContactCard, FeedbackCard } from '../components/SiteInfo';
 import { useSession } from '../auth/session';
 
 // :t in the URL picks one of the signed-in tenant's own tenancies; pages without :t use the newest one
@@ -71,7 +72,7 @@ export function TenancyHome() {
   const t = me.tenant.id, cur = stepIndex(me), files = me.files || {};
   return (
     <Page>
-      <h1>Hi {me.tenant.contactDetails.forename}, welcome to Goodlord! 👋</h1>
+      <h1>Hi {me.tenant.contactDetails.forename}, welcome to {site.agency.name}! 👋</h1>
       <Card>
         <div className="tenant-steps">
           {STEPS.map((s, i) => (
@@ -99,18 +100,16 @@ export function TenancyHome() {
             <div className="kv"><div className="label">Security deposit</div>{gbp(me.tenant.securityDeposit)}</div>
             <div className="kv"><div className="label">Agent</div>{me.agent?.companyName}<div className="muted">{me.agent?.contactDetails?.fullname}</div></div>
             {(me.tenant.needsGuarantor || me.state.guarantor) && <div className="kv"><div className="label">Guarantor</div>{me.tenant.guarantorName || <Link to={`/provide-guarantor/${t}`}>{me.state.guarantor ? 'View guarantor request' : 'Provide a guarantor'}</Link>}</div>}
-            <h3>Most read guides</h3>
-            {['How Goodlord keeps your data secure', 'What is Open Banking?', 'How to pay move in monies via bank transfer', 'How do I sign my contract through Goodlord?'].map(g => <p key={g}><a href="https://tenanthelp.goodlord.co/" target="_blank" rel="noreferrer">{g}</a></p>)}
           </Card>
           <div>
             <Card className="promo-banner"><b>Set up your bills in one go — energy, broadband and more.</b>
               <ul className="checks"><li>One form instead of five</li><li>Saves you up to 7 hours of research, forms and calls</li><li>Everything ready for day one</li></ul></Card>
-            <Card title={<><FaWifi /> Broadband deals</>} extra={<Link to={`/broadband/${t}`}>See deals</Link>}>
+            {bb?.length > 0 && <Card title={<><FaWifi /> Broadband deals</>} extra={<Link to={`/broadband/${t}`}>See deals</Link>}>
               <h2>Get your new place online before you move in</h2>
               <p>Compare speeds and prices from leading providers, and have it set up ready for day one.</p>
               <div style={{ display: 'flex', gap: 8 }}><Badge tone="blue">Up to £100 voucher</Badge><Badge tone="blue">Speeds to suit your needs</Badge></div>
-              <p className="muted">{(bb || []).length} deals available from {[...new Set((bb || []).map(o => o.provider))].join(', ')}</p>
-            </Card>
+              <p className="muted">{bb.length} deals available from {[...new Set(bb.map(o => o.provider))].join(', ')}</p>
+            </Card>}
           </div>
         </div>
       ) : (
@@ -142,8 +141,7 @@ export function ActionCentre() {
         </Card>
         <div>
           <Card title="Move in countdown">{ms === 0 ? <p>You moved in on {fmtDate(me.summary?.startDate)}.</p> : <div className="countdown">{parts.map(([v, l]) => <div key={l}><b>{v}</b><small>{l}</small></div>)}</div>}</Card>
-          <Card title="Need help?"><p>Find answers to commonly asked questions about your tenancy.</p><a href="https://tenanthelp.goodlord.co/" target="_blank" rel="noreferrer"><Button variant="outline">View help articles</Button></a></Card>
-          <Card title="Feedback"><p>We'd love your feedback so we can continue to build the best renting experience in the world.</p><a href="https://goodlord.wufoo.com/forms/z1ekdfgi1006937/" target="_blank" rel="noreferrer"><Button variant="outline">Give feedback</Button></a></Card>
+          <ContactCard /><FeedbackCard />
         </div>
       </div>
     </Page>
@@ -166,7 +164,6 @@ export function ApplicationPreview() {
         <p>There are a few things you'll need to do to progress your tenancy application:</p>
         <ul className="checks">{APP_STEPS.map(([k, l]) => <li key={k} className={me.status[k]?.completed ? 'done' : ''}>{l}</li>)}</ul>
         <Button onClick={() => nav(`/tenant-application/${me.tenant.id}`)}>Get started</Button>
-        <p><a href="https://www.goodlord.co/tenants" target="_blank" rel="noreferrer">Find out more about Goodlord</a></p>
       </Card>
     </Page>
   );
@@ -227,7 +224,7 @@ export function ApplicationCompleted() {
     <Page><Card className="narrow promo">
       <h1>You've completed your first step</h1>
       <p>We'll be in touch shortly to get you started on the next steps in the process.</p>
-      <p className="muted">You can access your Goodlord account at any time to complete any outstanding actions. In the meantime, if you have any questions, please contact your agent.</p>
+      <p className="muted">You can access your account at any time to complete any outstanding actions. In the meantime, if you have any questions, please contact your agent.</p>
       <Link to={`/tenant/${me.tenant.id}/tenancy-home/overview`}><Button>Go to my homepage</Button></Link>
     </Card></Page>
   );

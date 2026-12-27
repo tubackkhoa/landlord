@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 export const COMPANY = 'main';
 export const base = `/company/${COMPANY}`;
 
-// { kind: 'platform' | 'agency', agency?: { name, subdomain, logo, ownLogo, theme } }, loaded once before the first render (main.jsx)
+// { kind: 'platform' | 'agency', agency?: { name, subdomain, logo, ownLogo, theme, details } }, loaded once before the first render (main.jsx)
 export const site = {};
 export const loadSite = async () => Object.assign(site, await api('/context'));
 

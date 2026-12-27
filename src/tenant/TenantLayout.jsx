@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { FaHome, FaIdCard, FaThList, FaCog, FaCommentAlt, FaEnvelope, FaQuestionCircle } from 'react-icons/fa';
+import { FaHome, FaIdCard, FaThList, FaCog } from 'react-icons/fa';
 import { useSession } from '../auth/session';
 import { AgencyLogo, useDrawer, MenuButton, NavBackdrop } from '../components/ui';
+import { ContactLinks, SiteFooter } from '../components/SiteInfo';
 
 export default function TenantLayout({ children }) {
   const { session } = useSession();
@@ -26,19 +27,13 @@ export default function TenantLayout({ children }) {
           ))}
         </nav>
         <nav style={{ marginTop: 'auto' }}>
-          <a className="nav-item" href="https://goodlord.wufoo.com/forms/z1ekdfgi1006937/" target="_blank" rel="noreferrer"><FaCommentAlt /> Feedback</a>
-          <a className="nav-item" href="https://contact.goodlord.co/tag/s/" target="_blank" rel="noreferrer"><FaEnvelope /> Contact us</a>
-          <a className="nav-item" href="https://tenanthelp.goodlord.co/" target="_blank" rel="noreferrer"><FaQuestionCircle /> Help centre</a>
+          <ContactLinks />
         </nav>
       </aside>
       <div className="main" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
         <header className="topbar" style={{ justifyContent: 'flex-end' }}><MenuButton drawer={drawer} /><AgencyLogo /></header>
         <main style={{ flex: 1 }}>{children ?? <Outlet />}</main>
-        <footer className="tenant-footer">
-          <div><small>powered by</small><div className="brand">goodlord</div></div>
-          <div>Got a question? <a href="https://tenanthelp.goodlord.co/" target="_blank" rel="noreferrer">Find answers or contact us</a></div>
-          <p>© 2026 Oh Goodlord Ltd is an appointed representative of Goodlord Protect Ltd, which is authorised and regulated by the Financial Conduct Authority (FRN 836727). Company number 8933499.</p>
-        </footer>
+        <SiteFooter />
       </div>
     </div>
   );

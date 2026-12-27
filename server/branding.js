@@ -1,4 +1,4 @@
-// How one agency's site looks: its theme (shared/theme.js) and logo, kept in the agency's own database.
+// How one agency's site looks: its theme (shared/theme.js), logo, and contact and legal details, kept in the agency's own database.
 import { agency, db } from './db.js';
 import { fail } from './crud.js';
 import { log } from './audit.js';
@@ -8,12 +8,12 @@ const MAX_LOGO = 1024 * 1024;
 // By content, not by name. No SVG: it can carry scripts
 const imageType = b => (b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'image/png' : b.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex')) ? 'image/jpeg'
   : b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null);
-const row = () => db.prepare('SELECT theme, version, logo IS NOT NULL AS has_logo FROM branding WHERE id = 1').get();
+const row = () => db.prepare('SELECT theme, details, version, logo IS NOT NULL AS has_logo FROM branding WHERE id = 1').get();
 
 export const theme = () => { const t = row()?.theme; return t ? JSON.parse(t) : null; };
 export function branding() {
   const r = row(); // the version makes a new logo show at once although browsers keep the old one
-  return { theme: r?.theme ? JSON.parse(r.theme) : null, logo: r?.has_logo ? `/api/logo?v=${r.version}` : agency().logo, ownLogo: !!r?.has_logo };
+  return { theme: r?.theme ? JSON.parse(r.theme) : null, logo: r?.has_logo ? `/api/logo?v=${r.version}` : agency().logo, ownLogo: !!r?.has_logo, details: r?.details ? JSON.parse(r.details) : null };
 }
 export function sendLogo(req, res) { // public: the sign-in page shows it
   const r = db.prepare('SELECT logo, mime FROM branding WHERE id = 1 AND logo IS NOT NULL').get();
@@ -43,5 +43,25 @@ export function saveBranding(body, user) {
   if ('theme' in b) db.prepare('UPDATE branding SET theme = ? WHERE id = 1').run(t && JSON.stringify(t));
   if (l) db.prepare('UPDATE branding SET logo = ?, mime = ?, version = version + 1 WHERE id = 1').run(l.logo, l.mime);
   log(user, 'changed the look of the site', '', { detail: [('theme' in b) && (t ? 'colours and layout' : 'standard colours and layout'), l && (l.logo ? 'new logo' : 'logo removed')].filter(Boolean).join(', '), admin: true });
+  return branding();
+}
+
+// ---- Contact and legal details. Public: the sign-in page shows them ----
+const DETAILS = { legalName: 'Registered company name', companyNumber: 'Company number', vatNumber: 'VAT number', regulation: 'Regulatory statement', privacyUrl: 'Privacy policy link', email: 'Contact email', phone: 'Contact phone', helpUrl: 'Help page link', feedbackUrl: 'Feedback form link' };
+const webLink = s => { try { return ['https:', 'http:'].includes(new URL(s).protocol); } catch { return false; } };
+export function saveDetails(body, user) {
+  const n = {};
+  for (const [k, label] of Object.entries(DETAILS)) {
+    const v = body?.[k] ?? ''; if (typeof v !== 'string') fail(400, `${label} is not valid`);
+    const s = k === 'regulation' ? v.trim() : v.replace(/\s+/g, ' ').trim(); if (!s) continue;
+    if (s.length > (k === 'regulation' ? 1500 : 300)) fail(400, `${label} is too long`);
+    if (k.endsWith('Url') && !webLink(s)) fail(400, `${label} must start with https://`);
+    if (k === 'email' && !/^[^\s@<>,;?&]+@[^\s@<>,;?&]+\.[^\s@<>,;?&]+$/.test(s)) fail(400, `${label} is not a valid email address`);
+    if (k === 'phone' && !/^\+?[\d\s()-]{5,30}$/.test(s)) fail(400, `${label} is not a valid phone number`);
+    n[k] = s;
+  }
+  db.prepare('INSERT OR IGNORE INTO branding (id, version) VALUES (1, 0)').run();
+  db.prepare('UPDATE branding SET details = ? WHERE id = 1').run(JSON.stringify(n));
+  log(user, 'changed the site details', '', { admin: true });
   return branding();
 }

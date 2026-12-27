@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS branding (id INTEGER PRIMARY KEY CHECK (id = 1), them
 function migrate(d) {
   if (!d.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'must_change')) d.exec('ALTER TABLE accounts ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0'); // has to choose a new password first
   if (!d.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'is_super')) d.exec('ALTER TABLE accounts ADD COLUMN is_super INTEGER NOT NULL DEFAULT 0; UPDATE accounts SET is_super = is_admin'); // until then every admin had these rights
+  if (!d.prepare('PRAGMA table_info(branding)').all().some(c => c.name === 'details')) d.exec('ALTER TABLE branding ADD COLUMN details TEXT');
   return d;
 }
 

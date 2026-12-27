@@ -6,6 +6,7 @@ import { AgencyLogo, AuthTop, Badge, Button, Card, DataTable, Form, Modal, Page,
 import { ActivityLog } from '../components/ActivityLog';
 import { api, fmtDate, site, useApi } from '../lib/api';
 import '../crud.css';
+import { SiteDetails } from './SiteDetails';
 import { Appearance } from './Appearance';
 import './admin.css';
 
@@ -61,9 +62,9 @@ function People({ onLook }) {
     {x.id !== data.me && <Button variant="ghost sm" onClick={() => setDialog({ kind: 'delete', p: x })}>Delete</Button>}
   </span>;
   return (
-    <Page title={tab === 'accounts' ? 'Accounts' : 'Appearance'} sub={tab === 'accounts' && "Everyone here shares this agency's landlords, tenants and properties. Admins also manage agent accounts, and super admins choose the admins."}>
-      {data.isSuper && <Tabs value={tab} onChange={setTab} items={[{ key: 'accounts', label: 'Accounts' }, { key: 'look', label: 'Appearance' }]} />}
-      {tab === 'look' ? <Appearance onSaved={() => { reloadLog(); onLook(); }} /> : <>
+    <Page title={{ accounts: 'Accounts', look: 'Appearance', details: 'Site details' }[tab]} sub={tab === 'accounts' && "Everyone here shares this agency's landlords, tenants and properties. Admins also manage agent accounts, and super admins choose the admins."}>
+      {data.isSuper && <Tabs value={tab} onChange={setTab} items={[{ key: 'accounts', label: 'Accounts' }, { key: 'look', label: 'Appearance' }, { key: 'details', label: 'Site details' }]} />}
+      {tab === 'details' ? <SiteDetails onSaved={reloadLog} /> : tab === 'look' ? <Appearance onSaved={() => { reloadLog(); onLook(); }} /> : <>
       <div className="admin-counts">{[['Landlords', c.landlords], ['Tenants', c.tenants], ['Tenancies', c.tenancies], ['Properties', c.properties]].map(([l, n]) => <Card key={l}><b>{n}</b><span className="muted">{l}</span></Card>)}</div>
       {[['Admins', true, 'Add admin', 'No admins'], ['Agents', false, 'Add agent', 'No agents yet']].map(([title, isAdmin, add, empty]) => <Card key={title} title={title} extra={(data.isSuper || !isAdmin) && <Button onClick={() => setDialog({ kind: 'add', level: isAdmin ? 'admin' : 'agent', title: add })}>{add}</Button>}>
         <DataTable rows={data.people.filter(x => (x.level !== 'agent') === isAdmin)} empty={empty} columns={[

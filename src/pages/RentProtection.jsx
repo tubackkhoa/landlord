@@ -39,7 +39,7 @@ export function RentProtectionDashboard() {
         <DataTable rows={(s?.products || []).map((p, i) => ({ ...p, id: i }))} columns={[
           { key: 'c', title: 'Product', render: p => p.productCode }, { key: 'pr', title: 'Provider', render: p => p.provider },
           { key: 'r', title: 'Rent range', render: p => `${money(p.rentRange.from)} – ${money(p.rentRange.to)}` },
-          { key: 'f', title: 'Goodlord fee', render: p => money(p.goodlordFee) }, { key: 'm', title: 'Term', render: p => `${p.months} months · ${p.paymentPlan}` },
+          { key: 'f', title: 'Fee', render: p => money(p.goodlordFee) }, { key: 'm', title: 'Term', render: p => `${p.months} months · ${p.paymentPlan}` },
           { key: 'lp', title: 'Landlord price', render: p => p.price ? money(p.price) : <Badge tone="amber">Not set</Badge> },
           { key: 'x', title: '', render: p => <button className="btn ghost sm" onClick={() => setPrice(p)}>Set price</button> }]} />
       </Card>
@@ -55,7 +55,7 @@ export function Policies() {
   const nav = useNavigate();
   const crud = useCrud();
   return (
-    <Page crumb={crumb('View policies')} title="View policies" actions={<div style={{ display: 'flex', gap: 10 }}><Button variant="outline" onClick={() => nav(`${base}/rent-protection`)}>Configure pricing</Button><Button onClick={() => nav(`${base}/transfer-rpi`)}>Add Goodlord rent protection</Button></div>}>
+    <Page crumb={crumb('View policies')} title="View policies" actions={<div style={{ display: 'flex', gap: 10 }}><Button variant="outline" onClick={() => nav(`${base}/rent-protection`)}>Configure pricing</Button><Button onClick={() => nav(`${base}/transfer-rpi`)}>Add rent protection</Button></div>}>
       {crud.ui}
       <ResourceTable resource="policies" version={crud.version} params={{ sort: '-coverStartDate' }} onRowClick={r => r.propertyId && nav(`${base}/agent_manage_property/${r.propertyId}/overview`)} columns={[
         { key: 'a', title: 'Property address', render: r => addr(r.propertyAddress || r.address) },

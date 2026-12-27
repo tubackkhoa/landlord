@@ -148,7 +148,7 @@ const RULES = {
 
   policies: {
     build(b, prev) {
-      const n = { tenancyId: null, provider: 'Goodlord', policyStatus: 'requested', renewalStatus: 'auto_renewing', productDescription: '', claimable: false, claimLink: null, cancellable: false, bedroom: null, renewal: null, ...prev, ...b };
+      const n = { tenancyId: null, provider: '', policyStatus: 'requested', renewalStatus: 'auto_renewing', productDescription: '', claimable: false, claimLink: null, cancellable: false, bedroom: null, renewal: null, ...prev, ...b };
       need(n, { coverStartDate: 'Start date', coverEndDate: 'End date' }); validDate(n.coverStartDate, 'Start date'); validDate(n.coverEndDate, 'End date');
       if (n.coverEndDate <= n.coverStartDate) fail(400, 'End date must be after the start date');
       oneOf(n.policyStatus, ['requested', 'approved', 'expired', 'cancelled'], 'Status');

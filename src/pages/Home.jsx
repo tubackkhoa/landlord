@@ -36,15 +36,6 @@ export default function Home() {
       <hr style={{ border: 0, borderTop: '1px solid #dde', marginBottom: 28 }} />
       <AccessRequests />
 
-      <Card className="hero">
-        <div>
-          <h2><FaHome /> Rental property registration is here. We're here to help.</h2>
-          <p>Our new tools to simplify registration and reduce admin are expected to be available by the end of January, ahead of the West Midlands registration deadline on 14 March. In the meantime, get your agency register ready with our free guidance, shareable landlord resources and webinar recordings.</p>
-          <a href="https://info.goodlord.co/hub" target="_blank" rel="noreferrer"><Button>Explore the information hub</Button></a>
-        </div>
-        <div className="art" />
-      </Card>
-
       <div className="grid c3">
         <Card title="Important Reminders">
           {reminders.map(([Icon, color, n, label, to]) => (

@@ -108,7 +108,7 @@ function EmailTenants({ t, onSent }) {
   </>;
 }
 
-const TTABS = [['overview', 'Overview'], ['details', 'Details'], ['documents', 'Documents'], ['rent-reviews', 'Rent Reviews'], ['goodlord-guarantor', 'Goodlord Guarantor']];
+const TTABS = [['overview', 'Overview'], ['details', 'Details'], ['documents', 'Documents'], ['rent-reviews', 'Rent Reviews']];
 
 export function TenancyDetail() {
   const { id, tab = 'overview' } = useParams();
@@ -212,13 +212,6 @@ export function TenancyDetail() {
         </Card>
       )}
 
-      {tab === 'goodlord-guarantor' && (
-        <Card title="Goodlord Guarantor">
-          <Badge>Ineligible</Badge>
-          <p>This tenant is not eligible for Goodlord Guarantor.</p>
-          <p className="muted">Goodlord Guarantor is only available in tenancies where all tenants are on the Pro or Priority Reference Tier.</p>
-        </Card>
-      )}
     </Page>
   );
 }

@@ -31,3 +31,4 @@
 .look-card { background: #fff; border-radius: var(--radius); margin: 16px; padding: 16px; box-shadow: 0 1px 3px rgba(20, 30, 50, .08); } .look-link { color: var(--navy); text-decoration: underline; }
 .appearance > .card:last-child { position: sticky; top: 88px; }
 @media (max-width: 860px) { .appearance > .card:last-child { position: static; } .appearance { grid-template-columns: minmax(0, 1fr); } }
+.site-details { max-width: 720px; }
