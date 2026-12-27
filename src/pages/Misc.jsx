@@ -5,6 +5,7 @@ import { Page, Card, Field, Tabs, Button, DataTable, Modal, Form, Badge } from '
 const INTEGRATION_NAMES = { myDepositsCustodial: 'mydeposits Custodial', myDepositsInsurance: 'mydeposits Insured', tdsCustodial: 'TDS Custodial', tdsInsurance: 'TDS Insured', dpsCustodial: 'DPS Custodial' };
 import { useApi, api, base, addr } from '../lib/api';
 import { useSession } from '../auth/session';
+import { ChangePassword } from '../auth/ChangePassword';
 
 const Promo = ({ title, lead, bullets, cta }) => (
   <Page>
@@ -42,10 +43,7 @@ export function MySettings() {
         <Field label="Password">{done ? 'Your password was changed.' : <Button variant="outline" onClick={() => setPw(true)}>Change password</Button>}</Field>
         <Field label="Logout"><Button variant="outline" onClick={async () => { await logout(); nav('/sign-in'); }}>Sign out of your account</Button></Field>
       </Card>
-      {pw && <Modal title="Change password" onClose={() => setPw(false)}>
-        <Form submitLabel="Change password" fields={[{ name: 'current', label: 'Current password', type: 'password', required: true }, { name: 'password', label: 'New password (at least 10 characters)', type: 'password', required: true }, { name: 'again', label: 'New password again', type: 'password', required: true }]}
-          onSubmit={async v => { if (v.password !== v.again) throw new Error("The new passwords don't match"); await api('/auth/password', { method: 'POST', body: { current: v.current, password: v.password } }); setPw(false); setDone(true); }} />
-      </Modal>}
+      {pw && <ChangePassword onClose={() => setPw(false)} onDone={() => { setPw(false); setDone(true); }} />}
     </Page>
   );
 }

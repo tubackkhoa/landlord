@@ -30,10 +30,14 @@ export function setAccess(a, { isAdmin = !!a.is_admin, active = !!a.active }, us
 // Called when an agent's row is changed or deleted, whichever way that happens (crud.js)
 export function agentEmailChanged(agentId, email) {
   const a = accountOf(agentId);
-  if (!a || !a.login.includes('@') || !email || a.login.toLowerCase() === email.toLowerCase()) return; // a plain username stays
-  if (accountByLogin(email)) fail(409, `Someone else already signs in as ${email}`);
-  db.prepare('UPDATE accounts SET login = ? WHERE id = ?').run(email, a.id);
-  db.prepare("UPDATE sessions SET email = ? WHERE role = 'agent' AND email = ? COLLATE NOCASE").run(email, a.login);
+  if (a?.login.includes('@') && email) changeLogin(a, email); // a username stays
+}
+// The person stays signed in under the new name
+export function changeLogin(a, login) {
+  if (a.login === login) return;
+  const other = accountByLogin(login); if (other && other.id !== a.id) fail(409, `Someone else already signs in as ${login}`);
+  db.prepare('UPDATE accounts SET login = ? WHERE id = ?').run(login, a.id);
+  db.prepare("UPDATE sessions SET email = ? WHERE role = 'agent' AND email = ? COLLATE NOCASE").run(login, a.login);
 }
 export function agentRemoved(agentId, user) {
   const a = accountOf(agentId); if (!a) return;

@@ -1,7 +1,7 @@
 // Agency admin (<agency>/admin): who can sign in as an agent. A person is a row of `agents`, plus an account if they can sign in.
 import { db, repo } from './db.js';
 import { create, fail, remove, tx, update } from './crud.js';
-import { accountOf, endSessions, insertAccount, setAccess } from './accounts.js';
+import { accountOf, changeLogin, endSessions, insertAccount, setAccess } from './accounts.js';
 import { hashPassword, passwordProblem, randomPassword } from './passwords.js';
 
 const person = row => {
@@ -12,6 +12,7 @@ const find = req => (/^\d{1,15}$/.test(req.params.id) && repo.get('agents', req.
 const account = row => accountOf(row.id) || fail(409, 'This person has no access yet');
 const body = req => (req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {});
 const text = (v, label, required) => { const s = v == null ? '' : typeof v === 'string' ? v.trim() : fail(400, `${label} is not valid`); if (required && !s) fail(400, `${label} is required`); return s.length > 200 ? fail(400, `${label} is too long`) : s; };
+const username = v => { const s = text(v, 'Username', true); return /^[^\s]{3,}$/.test(s) ? s : fail(400, 'The username needs at least 3 characters and no spaces'); };
 const details = b => ({ ...('name' in b && { fullname: text(b.name, 'Name', true) }), ...('email' in b && { email: text(b.email, 'Email', true) }), ...('jobRole' in b && { job_role: text(b.jobRole, 'Job role') || null }) });
 
 // Hashing is slow and asynchronous, so it happens before the transaction starts. A password made here is returned once.
@@ -44,6 +45,7 @@ export function adminRoutes(app) {
       if (typeof b.isAdmin === 'boolean') change.can_edit_company = b.isAdmin;
     }
     if (Object.keys(change).length) row = update('agents', row.id, change, ctx);
+    if ('login' in b) changeLogin(account(row), username(b.login)); // after the email, which can change it too
     return { person: person(row) };
   }));
   app.post('/api/admin/people/:id/access', withPassword((req, hash) => { // for someone who is listed but can't sign in yet
@@ -55,7 +57,7 @@ export function adminRoutes(app) {
   }));
   app.post('/api/admin/people/:id/password', withPassword((req, hash, ctx) => {
     const row = find(req), a = account(row);
-    if (a.id === ctx.user.accountId) fail(409, 'Change your own password under My settings');
+    if (a.id === ctx.user.accountId) fail(409, 'Use “Change password” for your own account');
     db.prepare('UPDATE accounts SET password = ? WHERE id = ?').run(hash, a.id); endSessions(a.login);
     return row;
   }));

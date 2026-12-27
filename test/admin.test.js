@@ -40,3 +40,11 @@ test('someone listed without an account can be given access; bad input is refuse
   assert.equal(await status(admin, 'POST', P, { name: 'Twin', email: 'LISTED@alpha.co' }), 409); assert.equal(await status(admin, 'POST', P, { name: 'N', email: 'nope' }), 400); assert.equal(await status(admin, 'POST', P, { name: 'N', email: 'n@n.co', password: 'short' }), 400);
   assert(!(await admin('GET', P)).json.people.some(x => ['Twin', 'N'].includes(x.name)), 'nothing half created'); assert.equal(await status(admin, 'DELETE', `${P}/999999`), 404);
 });
+test('several admins; a username can be changed by an admin and works at once', async () => {
+  const { person, password } = await add('Two', 'two@alpha.co', { isAdmin: true }), u = `${P}/${person.id}`, two = await s.login('alpha', 'two@alpha.co', password);
+  assert.equal(await status(two, 'GET', P), 200); assert.equal(await status(two, 'PUT', u, { login: 'second' }), 200); assert.equal(await status(two, 'GET', P), 200, 'still signed in');
+  await s.login('alpha', 'second', password); await assert.rejects(s.login('alpha', 'two@alpha.co', password));
+  for (const login of ['', 'a b c', 'ab', 7]) assert.equal(await status(admin, 'PUT', u, { login }), 400); assert.equal(await status(admin, 'PUT', u, { login: 'ANN@alpha.co' }), 409);
+  assert.equal(await status(admin, 'PUT', u, { email: 'new@alpha.co' }), 200); await s.login('alpha', 'second', password); // a username doesn't follow the email
+  const me = (await admin('GET', P)).json.me; assert.equal(await status(two, 'PUT', `${P}/${me}`, { active: false }), 200, 'one admin can turn off another'); assert.equal(await status(admin, 'GET', P), 401);
+});
