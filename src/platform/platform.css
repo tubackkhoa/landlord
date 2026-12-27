@@ -1,0 +1,9 @@
+.platform { min-height: 100vh; }
+.platform-bar { display: flex; justify-content: space-between; align-items: center; background: #fff; border-bottom: 1px solid var(--line); padding: 12px 24px; }
+.platform-login { min-height: 100vh; display: grid; place-content: center; padding: 16px; }
+.platform-login .card { width: 420px; max-width: calc(100vw - 32px); box-sizing: border-box; }
+.platform-actions, .platform-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.platform-address { margin-top: 6px; overflow-wrap: anywhere; }
+.platform-warning { background: #fff4e0; border-radius: 8px; padding: 12px 14px; margin: 0; }
+.platform-credentials { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 20px; }
+.platform-credentials dd { margin: 0; overflow-wrap: anywhere; user-select: all; }
