@@ -85,11 +85,6 @@ const SPECS = {
     fields: () => [f('landlordId', 'Landlord', 'select', { ...req, from: 'landlords' }), PROPERTY, f('requested', 'Requested', 'date', req), f('tenancyStart', 'Tenancy start', 'date'), f('charge', 'You charge (£)', 'number'), f('status', 'Status', 'select', { ...req, options: ['Pending', 'Approved', 'Declined'].map(x => [x, x]) })],
     initial: { requested: today(), status: 'Pending' }, read: r => r, write: v => without(v, 'id', 'landlord', 'address'),
   },
-  agents: {
-    noun: 'user', name: r => r.fullname,
-    fields: r => [f('fullname', 'Full name', 'text', req), f('email', 'Email', 'email', { required: !r || !!r.email }), f('job_role', 'Job role'), f('can_edit_company', 'Super administrator', 'checkbox')],
-    read: r => r, write: v => ({ fullname: v.fullname, email: v.email, job_role: v.job_role || null, can_edit_company: !!v.can_edit_company }),
-  },
 };
 
 export function useCrud(onDone) {
