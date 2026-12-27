@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { FaBuilding } from 'react-icons/fa';
 import { Page, Card, ResourceTable, Tabs, Field, DataTable, Badge, Button, NotFound } from '../components/ui';
-import { useApi, base, addr, fmtDate, TENANCY_TYPES, STAGES, UTILITY_STATUS, SERVICE_LEVEL, CERT_TYPES, certStatus, POLICY_STATUS } from '../lib/api';
+import { useApi, base, addr, fmtDate, TENANCY_TYPES, STAGES, UTILITY_STATUS, SERVICE_LEVEL, CERT_TYPES, certStatus, POLICY_STATUS, site } from '../lib/api';
 import { useCrud, actionsCol, RowActions } from '../components/crud';
 
 export function Properties() {
@@ -11,7 +11,7 @@ export function Properties() {
   const crud = useCrud((mode, p) => mode === 'add' && nav(`${base}/agent_manage_property/${p.id}/overview`));
   const names = Object.fromEntries((ll?.results || []).map(l => [l.id, l.name]));
   return (
-    <Page title="Properties" sub={<><FaBuilding /> Oliver Suites Ltd</>} actions={<Button onClick={() => crud.add('properties')}>Add property</Button>}>
+    <Page title="Properties" sub={<><FaBuilding /> {site.agency.name}</>} actions={<Button onClick={() => crud.add('properties')}>Add property</Button>}>
       {crud.ui}
       <ResourceTable version={crud.version} resource="properties" params={{ sort: 'address.address1' }} onRowClick={r => nav(`${base}/agent_manage_property/${r.id}/overview`)} columns={[
         { key: 'a', title: 'Address', render: r => <><div>{addr(r.address)}</div><div className="sub">{(r.landlordIds || []).map(id => names[id]).filter(Boolean).join(', ')}</div></> },

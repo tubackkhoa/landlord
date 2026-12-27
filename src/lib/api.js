@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export const COMPANY = 'glaBPYGy06';
+export const COMPANY = 'main';
 export const base = `/company/${COMPANY}`;
+
+// { kind: 'platform' | 'agency', agency?: { name, subdomain, logo } }, loaded once before the first render (main.jsx)
+export const site = {};
+export const loadSite = async () => Object.assign(site, await api('/context'));
 
 export async function api(path, { method = 'GET', body } = {}) {
   const r = await fetch('/api' + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) });

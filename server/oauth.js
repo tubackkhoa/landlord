@@ -2,6 +2,7 @@
 // A provider is offered only when its id and secret are set, see .env.example.
 import crypto from 'node:crypto';
 import { requestAccess } from './access.js';
+import { newState, sharedOrigin } from './oauth-relay.js';
 import { cookie, createSession, parseCookies, sessionCookie, userFor } from './auth.js';
 
 const env = process.env;
@@ -23,8 +24,8 @@ const PROVIDERS = {
 if (mock) for (const p of Object.values(PROVIDERS)) Object.assign(p, { authorize: mock + '/authorize', token: mock + '/token', profile: mock + '/profile' });
 
 const enabled = id => Object.hasOwn(PROVIDERS, id) && PROVIDERS[id].id && PROVIDERS[id].secret ? PROVIDERS[id] : null;
-const site = req => (env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-const callback = (req, id) => `${site(req)}/api/auth/oauth/${id}/callback`;
+const site = req => `${req.protocol}://${req.get('host')}`;
+const callback = id => `${sharedOrigin()}/api/auth/oauth/${id}/callback`;
 const random = () => crypto.randomBytes(32).toString('base64url');
 const FLOW = 'gl_oauth', FLOW_PATH = '/api/auth/oauth';
 
@@ -40,15 +41,15 @@ export function oauthRoutes(app) {
   app.get('/api/auth/oauth/:provider/start', (req, res) => {
     const p = enabled(req.params.provider), { role, next } = req.query;
     if (!p || !['tenant', 'landlord'].includes(role)) return res.redirect(`${site(req)}/#/sign-in?error=unavailable`);
-    const flow = { provider: req.params.provider, state: random(), verifier: random(), role, next: typeof next === 'string' && /^\/(?!\/)/.test(next) ? next.slice(0, 500) : '' };
+    const flow = { provider: req.params.provider, state: newState(), verifier: random(), role, next: typeof next === 'string' && /^\/(?!\/)/.test(next) ? next.slice(0, 500) : '' };
     res.setHeader('set-cookie', cookie(req, FLOW, JSON.stringify(flow), 600, FLOW_PATH));
     res.redirect(p.authorize + '?' + new URLSearchParams({
-      client_id: p.id, redirect_uri: callback(req, flow.provider), response_type: 'code', scope: p.scope, state: flow.state,
+      client_id: p.id, redirect_uri: callback(flow.provider), response_type: 'code', scope: p.scope, state: flow.state,
       code_challenge: crypto.createHash('sha256').update(flow.verifier).digest('base64url'), code_challenge_method: 'S256', ...p.params,
     }));
   });
 
-  app.get('/api/auth/oauth/:provider/callback', async (req, res) => {
+  app.get(['/api/auth/oauth/:provider/finish', '/api/auth/oauth/:provider/callback'], async (req, res) => {
     const id = req.params.provider, p = enabled(id);
     let flow = null;
     try { flow = JSON.parse(parseCookies(req.headers.cookie)[FLOW]); } catch { /* missing or expired */ }
@@ -60,7 +61,7 @@ export function oauthRoutes(app) {
     try {
       const token = await fetchJson(p.token, {
         method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
-        body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: p.id, client_secret: p.secret, redirect_uri: callback(req, id), code_verifier: flow.verifier }),
+        body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: p.id, client_secret: p.secret, redirect_uri: callback(id), code_verifier: flow.verifier }),
       });
       const profile = await fetchJson(p.profile, { headers: { authorization: `Bearer ${token.access_token}` } });
       const email = p.email(profile);

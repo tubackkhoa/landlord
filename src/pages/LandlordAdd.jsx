@@ -33,7 +33,7 @@ export default function LandlordAdd() {
     try {
     const name = v.fullname?.trim() || autoFullname(v);
     const l = await api('/landlords', { method: 'POST', body: {
-      name, email: v.email, phone: v.phone || '', companyName: v.isCompany === 'yes' ? v.companyName : null, companyId: 2653,
+      name, email: v.email, phone: v.phone || '', companyName: v.isCompany === 'yes' ? v.companyName : null,
       address: { address1: v.address1, address2: v.address2, city: v.city, postcode: v.postcode, country: v.country },
       aml: { amlCheck: null, supportsAml: true }, propertyIds: [],
       detail: { contactDetails: { title: v.title, forename: v.forename, middlename: v.middlename, surname: v.surname, salutation: v.greeting }, dateOfBirth: v.dob || null, bankAccount: { accountName: v.accountName, accountNumber: v.accountNumber, accountSortCode: v.sortCode } },

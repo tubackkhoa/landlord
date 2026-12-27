@@ -4,8 +4,6 @@ import { db, repo } from './db.js';
 import { userFor } from './auth.js';
 import { create, update, fail, tx } from './crud.js';
 
-db.exec(`CREATE TABLE IF NOT EXISTS access_requests (id INTEGER PRIMARY KEY, role TEXT NOT NULL, email TEXT NOT NULL, name TEXT, provider TEXT,
-  status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, last_at TEXT NOT NULL, UNIQUE (role, email))`);
 const MAX_PENDING = 500; // anyone with a Google account can ask, so the list is capped
 
 // Called after a verified social sign-in without a record. Returns the code shown on the sign-in page.

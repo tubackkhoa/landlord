@@ -1,8 +1,11 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { repo } from './db.js';
-import { seed } from './seed.js';
+import { repo, runAs } from './db.js';
+import { siteFor } from './agencies.js';
+import { oauthRelay } from './oauth-relay.js';
+import { platformApp } from './platform.js';
+import { adminRoutes } from './admin.js';
 import { authMiddleware, authRoutes, requireRole } from './auth.js';
 import { crudRoutes, CLAIM_STATUS } from './crud.js';
 import { accessRoutes } from './access.js';
@@ -10,20 +13,45 @@ import { mailRoutes } from './mail.js';
 import tenantRoutes from './routes/tenant.js';
 import landlordRoutes from './routes/landlord.js';
 
-seed();
 const app = express();
 app.set('trust proxy', 'loopback'); // behind Caddy: req.secure / req.protocol follow X-Forwarded-Proto
+app.use(oauthRelay);
+// Which site is this? The platform (smartprop.ai), an agency (<subdomain>.smartprop.ai), or nothing: not found.
+const notFound = fs.readFileSync(path.join(import.meta.dirname, 'not-found.html'), 'utf8');
+app.use((req, res, next) => {
+  req.site = siteFor(req.headers.host);
+  if (req.site.kind === 'unknown') return req.path.startsWith('/api/') ? res.status(404).json({ error: 'not found' }) : res.status(404).type('html').send(notFound);
+  // other subdomains are "same site" to browsers, so cookies alone don't prove a change was made from this one
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin && new URL(req.headers.origin, 'http://x').host !== req.headers.host) return res.status(403).json({ error: 'wrong origin' });
+  next();
+});
+app.get('/api/context', (req, res) => { const a = req.site.agency; res.json({ kind: req.site.kind, ...(a && { agency: { name: a.name, subdomain: a.subdomain, logo: a.logo } }) }); });
+const pages = express.static(path.resolve(import.meta.dirname, '../dist'), { index: false });
+const page = (req, res) => res.sendFile(path.resolve(import.meta.dirname, '../dist/index.html'));
+app.use((req, res, next) => (req.path.startsWith('/api/') ? next() : pages(req, res, next))); // no agency data in these
+app.get(['/admin', '/admin/'], page);
+app.use((req, res, next) => (req.site.kind === 'platform' ? platformApp(req, res, next) : next()));
+app.get('/', page);
+
+// ---- From here on everything belongs to one agency: db and repo use its own database ----
+const asAgency = (req, res, next) => runAs(req.site.agency, `${req.protocol}://${req.headers.host}`, next);
+app.use(asAgency);
 app.use(authMiddleware);
 const smallBody = express.json({ limit: '100kb' }), uploadBody = express.json({ limit: '15mb' }); // uploads only once signed in
 app.use((req, res, next) => (req.role ? uploadBody : smallBody)(req, res, next));
+app.use(asAgency); // again, because reading the body can lose it
 authRoutes(app);
 app.use('/api/tenant', requireRole('tenant'), tenantRoutes);
 app.use('/api/landlord', requireRole('landlord'), landlordRoutes);
 // everything below is the agent (company) API: other account types get 403
 app.use('/api', requireRole('agent'));
+adminRoutes(app); // accounts, for the agency's admins
 
 // ---- Aggregates (mirrors goodlord /agent-home/* endpoints) ----
-app.get('/api/session', (req, res) => res.json(repo.kvGet('session')));
+app.get('/api/session', (req, res) => {
+  const { name, email, firstName } = req.user, c = repo.kvGet('company') || {};
+  res.json({ userRoleGroup: req.user.isAdmin ? 'Agency admin' : 'Agent', user: { fullname: name, forename: firstName, email }, company: { id: c.id, name: c.name } });
+});
 app.get('/api/kv/:key', (req, res) => res.json(repo.kvGet(req.params.key)));
 app.put('/api/kv/company', (req, res) => {
   const pick = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => ['name', 'registeredName', 'phone', 'email', 'tenancyContactEmail', 'address', 'bankAccount'].includes(k)));
@@ -115,10 +143,7 @@ accessRoutes(app); // sign-in requests, before the generic /api/:resource
 mailRoutes(app);
 crudRoutes(app);
 
-// production: serve the built frontend (vite build -> dist/) from the same port
-const dist = path.resolve(import.meta.dirname, '../dist');
-if (fs.existsSync(dist)) app.use(express.static(dist));
-
+app.use((req, res) => res.status(404).json({ error: 'not found' }));
 app.use((err, req, res, next) => res.status(err.status || 500).json({ error: err.message }));
 const PORT = process.env.PORT || 3001; // production also sets HOST=127.0.0.1, so only the proxy can reach the app
-app.listen(PORT, process.env.HOST, () => console.log('API on http://localhost:' + PORT));
+app.listen(PORT, process.env.HOST, () => console.log('listening on port ' + PORT));

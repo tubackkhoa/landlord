@@ -2,14 +2,14 @@
 // Uses the Gmail API over HTTPS (the server's host blocks the SMTP ports) and the same Google client as social login.
 // The refresh token is stored encrypted in its own table: /api/kv must never be able to return it.
 import crypto from 'node:crypto';
-import { db } from './db.js';
+import { db, origin } from './db.js';
 import { cookie, parseCookies } from './auth.js';
+import { newState, sharedOrigin } from './oauth-relay.js';
 
 const env = process.env;
 const SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FLOW = 'gl_gmail', FLOW_PATH = '/api/gmail';
-db.exec('CREATE TABLE IF NOT EXISTS gmail (id INTEGER PRIMARY KEY CHECK (id = 1), email TEXT NOT NULL, token TEXT NOT NULL, connected_at TEXT NOT NULL, connected_by TEXT, broken INTEGER NOT NULL DEFAULT 0)');
 
 const key = () => crypto.hkdfSync('sha256', env.GOOGLE_CLIENT_SECRET, '', 'gmail-refresh-token', 32);
 function seal(text) {
@@ -23,10 +23,9 @@ function unseal(text) {
   return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
 }
 
-const site = () => env.PUBLIC_URL?.replace(/\/+$/, '');
-const available = () => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && site());
+const available = () => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 const account = () => db.prepare('SELECT * FROM gmail WHERE id = 1').get();
-const redirectUri = () => `${site()}/api/gmail/callback`;
+const redirectUri = () => `${sharedOrigin()}/api/gmail/callback`;
 export function gmailStatus() {
   const a = account();
   return { available: available(), ready: !!(available() && a && !a.broken), email: a?.email || null, needsReconnect: !!a?.broken, connectedAt: a?.connected_at || null, connectedBy: a?.connected_by || null };
@@ -88,9 +87,9 @@ export async function sendGmail(message) {
 // Agent only: registered after requireRole('agent')
 export function gmailRoutes(app, { settingsPage, testMessage }) {
   app.get('/api/gmail/start', (req, res) => {
-    const back = `${site() || ''}/#${settingsPage}`;
+    const back = `${origin()}/#${settingsPage}`;
     if (!available()) return res.redirect(`${back}?gmail=unavailable`);
-    const flow = { state: crypto.randomBytes(32).toString('base64url'), verifier: crypto.randomBytes(32).toString('base64url') };
+    const flow = { state: newState(), verifier: crypto.randomBytes(32).toString('base64url') };
     res.setHeader('set-cookie', cookie(req, FLOW, JSON.stringify(flow), 600, FLOW_PATH));
     res.redirect('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
       client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(), response_type: 'code', scope: `openid email ${SCOPE}`, state: flow.state,
@@ -99,10 +98,10 @@ export function gmailRoutes(app, { settingsPage, testMessage }) {
     }));
   });
 
-  app.get('/api/gmail/callback', async (req, res) => {
+  app.get(['/api/gmail/finish', '/api/gmail/callback'], async (req, res) => {
     let flow = null;
     try { flow = JSON.parse(parseCookies(req.headers.cookie)[FLOW]); } catch { /* missing or expired */ }
-    const done = result => { res.setHeader('set-cookie', cookie(req, FLOW, '', 0, FLOW_PATH)); res.redirect(`${site() || ''}/#${settingsPage}?gmail=${result}`); };
+    const done = result => { res.setHeader('set-cookie', cookie(req, FLOW, '', 0, FLOW_PATH)); res.redirect(`${origin()}/#${settingsPage}?gmail=${result}`); };
     const { code, state, error } = req.query;
     if (!available() || !flow?.state || state !== flow.state) return done('expired');
     if (error || typeof code !== 'string') return done('cancelled');

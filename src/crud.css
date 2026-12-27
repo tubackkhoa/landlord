@@ -14,3 +14,4 @@ textarea.input { resize: vertical; }
 @media (max-width: 640px) { .tenant-row { grid-template-columns: 1fr; } }
 .access-row b { width: auto; font-weight: 700; font-size: 16px; }
 .access-row > span { overflow-wrap: anywhere; }
+.avatar.initial { display: grid; place-items: center; background: var(--navy); color: #fff; font-weight: 700; }

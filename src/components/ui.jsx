@@ -35,6 +35,8 @@ export const Card = ({ title, children, className = '', extra }) => (
   </section>
 );
 
+// The agency's logo, or its initial
+export const AgencyLogo = () => (site.agency.logo ? <img src={site.agency.logo} alt="" className="avatar" /> : <span className="avatar initial" title={site.agency.name}>{site.agency.name[0]}</span>);
 export const Badge = ({ tone = 'grey', children }) => <span className={'badge ' + tone}>{children}</span>;
 export const Button = ({ variant = 'primary', ...p }) => <button className={'btn ' + variant} {...p} />;
 
@@ -79,7 +81,7 @@ export function Pager({ total, limit, offset, onChange }) {
 }
 
 // Searchable, paginated list backed by the generic /api/:resource endpoint
-import { useApi } from '../lib/api';
+import { site, useApi } from '../lib/api';
 export function ResourceTable({ resource, columns, onRowClick, limit = 25, toolbar, params = {}, version = 0 }) { // bump version to reload
   const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
