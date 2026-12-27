@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS gmail (id INTEGER PRIMARY KEY CHECK (id = 1), email T
 -- who can sign in as an agent (accounts.js); agent_id is their row in agents
 CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
   agent_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL, last_login_at TEXT);
-CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, platform INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, admin INTEGER NOT NULL); -- audit.js`;
+CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, platform INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, admin INTEGER NOT NULL); -- audit.js
+CREATE TABLE IF NOT EXISTS branding (id INTEGER PRIMARY KEY CHECK (id = 1), theme TEXT, logo BLOB, mime TEXT, version INTEGER NOT NULL DEFAULT 0); -- branding.js`;
 // Columns added after an agency's database may already exist
 function migrate(d) {
   if (!d.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'must_change')) d.exec('ALTER TABLE accounts ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0'); // has to choose a new password first

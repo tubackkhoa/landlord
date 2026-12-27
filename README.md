@@ -22,7 +22,7 @@ Each agency has three account types. Each one only sees its own pages, and any o
 ## Signing in
 
 - **Tenants and landlords** use social login (Google, Facebook). The verified email address from the provider must match the email on a tenant or landlord record. Anyone else gets no access, and a sign-in request appears for agents on the Home, Landlords and Tenancies pages to approve or decline. Each person sees only their own data.
-- **Agents** sign in with their own username or email and password. All agents of an agency share its landlords, tenants and properties. At `/admin`, admins also manage the agents' accounts, and super admins choose the agency's admins and super admins. There is always at least one super admin. A password set by someone else, or shorter than 10 characters, must be replaced at the next sign-in. Account changes are logged for a year, and the agency's admins can see the log.
+- **Agents** sign in with their own username or email and password. All agents of an agency share its landlords, tenants and properties. At `/admin`, admins also manage the agents' accounts, and super admins choose the agency's admins and super admins. There is always at least one super admin. Super admins also set the site's logo, colours and layout there, under Appearance. A password set by someone else, or shorter than 10 characters, must be replaced at the next sign-in. Account changes are logged for a year, and the agency's admins can see the log.
 
 To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
 
@@ -74,6 +74,7 @@ server/
   agencies.js         List of agencies: host name lookup, create, rename, suspend, delete
   platform.js         Platform dashboard API (smartprop.ai only)
   admin.js            Agency admin API (accounts)
+  branding.js         An agency's logo and theme (colours and layout: ../shared/theme.js)
   audit.js            Activity log of an agency's accounts
   accounts.js         Agent accounts; passwords.js hashes them and limits guesses
   oauth-relay.js      Passes Google/Facebook answers from the shared address to the right agency

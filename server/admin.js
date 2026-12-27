@@ -3,6 +3,7 @@ import { db, repo } from './db.js';
 import { create, fail, remove, tx, update } from './crud.js';
 import { LEVELS, accountOf, changeLogin, insertAccount, levelOf, resetPassword, setAccess } from './accounts.js';
 import { recent } from './audit.js';
+import { saveBranding } from './branding.js';
 import { hashPassword, passwordProblem, randomPassword } from './passwords.js';
 
 const person = row => {
@@ -35,6 +36,7 @@ export function adminRoutes(app) {
       counts: { landlords: repo.count('landlords'), properties: repo.count('properties'), tenancies: repo.count('tenancies'), tenants } });
   });
   app.get('/api/admin/log', (req, res) => res.json(recent()));
+  app.put('/api/admin/branding', tx((req, ctx) => (ctx.user.isSuper ? saveBranding(req.body, ctx.user) : fail(403, 'Only a super admin of the agency can do this'))));
   app.post('/api/admin/people', withPassword((req, hash, ctx) => {
     const b = body(req), role = level(b.level);
     const row = create('agents', { fullname: text(b.name, 'Name', true), email: text(b.email, 'Email', true), job_role: text(b.jobRole, 'Job role') || null, can_edit_company: role !== 'agent' }, ctx);

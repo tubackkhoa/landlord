@@ -1,5 +1,7 @@
 // Emails to tenants, sent from the connected Gmail account (gmail.js). Every attempt is kept in tenancy.detail.emails.
 import { agency, origin, repo } from './db.js';
+import { theme } from './branding.js';
+import { textOn } from '../shared/theme.js';
 import { fail } from './crud.js';
 import { gmailRoutes, gmailStatus, sendGmail } from './gmail.js';
 
@@ -12,6 +14,7 @@ export function inviteMessage(tenancy, tenant) {
   const address = [a.address1, a.address2, a.city, a.postcode].filter(Boolean).join(', ');
   const start = new Date(tenancy.tenancy.startDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const link = `${origin()}/#/sign-in?role=tenant`;
+  const button = theme()?.brand || '#0b7a75';
   const lines = [
     `Dear ${tenant.contactDetails?.forename || tenant.contactDetails?.fullname || 'tenant'},`,
     `${agency} has added you to the tenancy at ${address}, starting on ${start}.`,
@@ -22,7 +25,7 @@ export function inviteMessage(tenancy, tenant) {
     fromName: agency, to: tenant.email, subject: `Your tenancy at ${address}`.replace(/\s+/g, ' '),
     replyTo: company.email,
     text: [...lines, link, end].join('\n\n'),
-    html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">${lines.map(l => `<p>${esc(l)}</p>`).join('')}<p><a href="${esc(link)}" style="display:inline-block;padding:10px 18px;background:#0b7a75;color:#fff;border-radius:6px;text-decoration:none">Sign in</a></p><p style="color:#666">${esc(end)}</p></div>`,
+    html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">${lines.map(l => `<p>${esc(l)}</p>`).join('')}<p><a href="${esc(link)}" style="display:inline-block;padding:10px 18px;background:${button};color:${textOn(button)};border-radius:6px;text-decoration:none">Sign in</a></p><p style="color:#666">${esc(end)}</p></div>`,
   };
 }
 

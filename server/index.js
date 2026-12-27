@@ -5,6 +5,7 @@ import { repo, runAs } from './db.js';
 import { siteFor } from './agencies.js';
 import { oauthRelay } from './oauth-relay.js';
 import { platformApp } from './platform.js';
+import { branding, sendLogo } from './branding.js';
 import { adminRoutes } from './admin.js';
 import { authMiddleware, authRoutes, requireRole } from './auth.js';
 import { crudRoutes, CLAIM_STATUS } from './crud.js';
@@ -25,13 +26,14 @@ app.use((req, res, next) => {
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin && new URL(req.headers.origin, 'http://x').host !== req.headers.host) return res.status(403).json({ error: 'wrong origin' });
   next();
 });
-app.get('/api/context', (req, res) => { const a = req.site.agency; res.json({ kind: req.site.kind, ...(a && { agency: { name: a.name, subdomain: a.subdomain, logo: a.logo } }) }); });
+app.get('/api/context', (req, res) => { const a = req.site.agency; res.json({ kind: req.site.kind, ...(a && { agency: { name: a.name, subdomain: a.subdomain, ...runAs(a, '', branding) } }) }); });
 const pages = express.static(path.resolve(import.meta.dirname, '../dist'), { index: false });
 const page = (req, res) => res.sendFile(path.resolve(import.meta.dirname, '../dist/index.html'));
 app.use((req, res, next) => (req.path.startsWith('/api/') ? next() : pages(req, res, next))); // no agency data in these
 app.get(['/admin', '/admin/'], page);
 app.use((req, res, next) => (req.site.kind === 'platform' ? platformApp(req, res, next) : next()));
 app.get('/', page);
+app.get('/api/logo', (req, res) => runAs(req.site.agency, '', () => sendLogo(req, res)));
 
 // ---- From here on everything belongs to one agency: db and repo use its own database ----
 const asAgency = (req, res, next) => runAs(req.site.agency, `${req.protocol}://${req.headers.host}`, next);

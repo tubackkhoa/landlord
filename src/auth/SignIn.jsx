@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FaFacebook } from 'react-icons/fa';
 import { FcGoogle } from 'react-icons/fc';
 import { useSession, ROLE_HOME } from './session';
-import { Button } from '../components/ui';
+import { AuthTop, Button } from '../components/ui';
 import { api } from '../lib/api';
 
 const OPTIONS = [['agent', "I'm an agent"], ['tenant', "I'm a tenant"], ['landlord', "I'm a landlord"]];
@@ -36,7 +36,7 @@ export default function SignIn() {
   const social = role === 'tenant' || role === 'landlord';
   return (
     <div className="auth-page">
-      <div className="auth-top" />
+      <AuthTop />
       <div className="card auth-card">
         <h1 className="auth-title">Sign in to your account</h1>
         <p>First, tell us if you're an agent, tenant or a landlord</p>

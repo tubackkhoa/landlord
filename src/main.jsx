@@ -4,11 +4,13 @@ import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { loadSite, site } from './lib/api';
+import { applyBranding } from './lib/theme';
 
 const apps = { portal: lazy(() => import('./Portal')), agencyAdmin: lazy(() => import('./admin/AgencyAdmin')), platformAdmin: lazy(() => import('./platform/PlatformAdmin')) };
 
 const root = createRoot(document.getElementById('root'));
 loadSite().then(() => {
+  applyBranding();
   const admin = /^\/admin\/?$/.test(location.pathname);
   const App = site.kind === 'platform' ? apps.platformAdmin : admin ? apps.agencyAdmin : apps.portal;
   document.title = site.kind === 'platform' ? 'SmartProp admin' : `${site.agency.name}${admin ? ' admin' : ''}`;

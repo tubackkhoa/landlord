@@ -2,10 +2,11 @@
 import { useState } from 'react';
 import { SessionProvider, useSession } from '../auth/session';
 import { ChangePassword } from '../auth/ChangePassword';
-import { AgencyLogo, Badge, Button, Card, DataTable, Form, Modal, Page } from '../components/ui';
+import { AgencyLogo, AuthTop, Badge, Button, Card, DataTable, Form, Modal, Page, Tabs } from '../components/ui';
 import { ActivityLog } from '../components/ActivityLog';
 import { api, fmtDate, site, useApi } from '../lib/api';
 import '../crud.css';
+import { Appearance } from './Appearance';
 import './admin.css';
 
 const f = (name, label, type, extra) => ({ name, label, type, ...extra });
@@ -17,11 +18,11 @@ const ROLE = f('level', 'Role', 'select', { required: true, options: [['agent', 
 export default function AgencyAdmin() { return <SessionProvider><Gate /></SessionProvider>; }
 
 function Gate() {
-  const { session, login, logout } = useSession();
+  const { session, login, logout } = useSession(), [, redraw] = useState(0); // the header shows the logo
   if (session === undefined) return null;
-  if (session.role === 'agent' && session.user.isAdmin) return <Shell name={session.user.name} logout={logout}><People /></Shell>;
+  if (session.role === 'agent' && session.user.isAdmin) return <Shell name={session.user.name} logout={logout}><People onLook={() => redraw(n => n + 1)} /></Shell>;
   return (
-    <div className="auth-page"><div className="auth-top" />
+    <div className="auth-page"><AuthTop />
       <div className="card auth-card admin-signin">
         <h1 className="auth-title">{site.agency.name} admin</h1>
         {session.role ? <>
@@ -40,10 +41,10 @@ const Shell = ({ name, logout, children }) => (
   </div>
 );
 
-function People() {
+function People({ onLook }) {
   const { data, error, reload: reloadPeople } = useApi('/admin/people'), { data: log, reload: reloadLog } = useApi('/admin/log');
   const reload = () => { reloadPeople(); reloadLog(); };
-  const [dialog, setDialog] = useState(null); // { kind, p?, password? }
+  const [tab, setTab] = useState('accounts'), [dialog, setDialog] = useState(null); // { kind, p?, password? }
   const close = () => setDialog(null);
   if (error) return <Page><p className="error" role="alert">{error.message}</p></Page>;
   if (!data) return <Page><p>Loading…</p></Page>;
@@ -60,7 +61,9 @@ function People() {
     {x.id !== data.me && <Button variant="ghost sm" onClick={() => setDialog({ kind: 'delete', p: x })}>Delete</Button>}
   </span>;
   return (
-    <Page title="Accounts" sub="Everyone here shares this agency's landlords, tenants and properties. Admins also manage agent accounts, and super admins choose the admins.">
+    <Page title={tab === 'accounts' ? 'Accounts' : 'Appearance'} sub={tab === 'accounts' && "Everyone here shares this agency's landlords, tenants and properties. Admins also manage agent accounts, and super admins choose the admins."}>
+      {data.isSuper && <Tabs value={tab} onChange={setTab} items={[{ key: 'accounts', label: 'Accounts' }, { key: 'look', label: 'Appearance' }]} />}
+      {tab === 'look' ? <Appearance onSaved={() => { reloadLog(); onLook(); }} /> : <>
       <div className="admin-counts">{[['Landlords', c.landlords], ['Tenants', c.tenants], ['Tenancies', c.tenancies], ['Properties', c.properties]].map(([l, n]) => <Card key={l}><b>{n}</b><span className="muted">{l}</span></Card>)}</div>
       {[['Admins', true, 'Add admin', 'No admins'], ['Agents', false, 'Add agent', 'No agents yet']].map(([title, isAdmin, add, empty]) => <Card key={title} title={title} extra={(data.isSuper || !isAdmin) && <Button onClick={() => setDialog({ kind: 'add', level: isAdmin ? 'admin' : 'agent', title: add })}>{add}</Button>}>
         <DataTable rows={data.people.filter(x => (x.level !== 'agent') === isAdmin)} empty={empty} columns={[
@@ -70,6 +73,7 @@ function People() {
           { key: 'a', title: '', render: actions }]} />
       </Card>)}
       <ActivityLog entries={log} sub="Changes to this agency's accounts in the last year, including changes made by the SmartProp platform." />
+      </>}
       {dialog?.kind === 'add' && <Modal title={dialog.title} onClose={close}><p className="muted">They sign in with their email address.</p><Form submitLabel={dialog.title} initial={{ level: dialog.level }} fields={[...PERSON, ...role, NEW_PASSWORD]} onSubmit={v => run('/admin/people', 'POST', v)} /></Modal>}
       {dialog?.kind === 'edit' && <Modal title={`Edit ${p.name}`} onClose={close}><Form submitLabel="Save changes" initial={{ name: p.name, email: p.email, jobRole: p.jobRole, login: p.login, level: p.level }} fields={[...PERSON, ...(p.hasAccount ? [LOGIN, ...role] : [])]}
         onSubmit={async v => { await run(url(p), 'PUT', { name: v.name, email: v.email, jobRole: v.jobRole, ...(p.hasAccount && { ...(data.isSuper && { level: v.level }), ...(v.login !== p.login && { login: v.login }) }) }); if (p.id === data.me) location.reload(); }} /></Modal>}

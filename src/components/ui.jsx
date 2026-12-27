@@ -36,7 +36,8 @@ export const Card = ({ title, children, className = '', extra }) => (
 );
 
 // The agency's logo, or its initial
-export const AgencyLogo = () => (site.agency.logo ? <img src={site.agency.logo} alt="" className="avatar" /> : <span className="avatar initial" title={site.agency.name}>{site.agency.name[0]}</span>);
+export const AgencyLogo = ({ initial }) => (site.agency.logo && !initial ? <img src={site.agency.logo} alt={site.agency.name} className="avatar logo" /> : <span className="avatar initial" title={site.agency.name}>{site.agency.name[0]}</span>);
+export const AuthTop = () => <div className="auth-top"><AgencyLogo /><b>{site.agency.name}</b></div>; // above every sign-in form
 export const Badge = ({ tone = 'grey', children }) => <span className={'badge ' + tone}>{children}</span>;
 export const Button = ({ variant = 'primary', ...p }) => <button className={'btn ' + variant} {...p} />;
 

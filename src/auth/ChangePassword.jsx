@@ -1,4 +1,4 @@
-import { Form, Modal } from '../components/ui';
+import { AuthTop, Form, Modal } from '../components/ui';
 import { api } from '../lib/api';
 
 // The signed-in agent changes their own password (My settings and the agency admin page)
@@ -16,7 +16,7 @@ export function ChangePassword({ onClose, onDone }) {
 // `typed` is the password just used to sign in, so it isn't asked for twice.
 export function ChooseNewPassword({ typed, onDone, onSignOut }) {
   return (
-    <div className="auth-page"><div className="auth-top" />
+    <div className="auth-page"><AuthTop />
       <div className="card auth-card" style={{ maxWidth: 520 }}>
         <h1 className="auth-title">Choose your own password</h1>
         <p>Your current password is temporary or too short. Pick a new one that only you know, then you can carry on.</p>

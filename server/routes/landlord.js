@@ -1,6 +1,7 @@
 // Landlord hub API. Everything is scoped to req.user.landlordIds; records of other landlords answer 404.
 // Data: the landlord hub responses captured from the live site (kv 'landlord') for properties they cover, otherwise the
 // same shapes built from the agent's resources. A landlord's own answers live in kv 'landlord_state:<landlord id>'.
+import { branding } from '../branding.js';
 import { Router } from 'express';
 import { repo } from '../db.js';
 
@@ -76,7 +77,8 @@ const currentTenancies = (req, p) => tenanciesOf(req, p).filter(t => t.status ==
 
 const company = l => {
   const c = captured().companies?.find(c => c.id === (l?.company?.id ?? l?.companyId)) || captured().companies?.[0];
-  return { id: c?.id ?? l?.companyId ?? 0, name: c?.name ?? l?.company?.name ?? '', logoUrl: c?.logoUrl ?? null };
+  const look = branding();
+  return { id: c?.id ?? l?.companyId ?? 0, name: c?.name ?? l?.company?.name ?? '', logoUrl: look.ownLogo ? look.logo : c?.logoUrl ?? look.logo };
 };
 function toProperty(req, p) {
   const cap = capturedFor(req, p.id)?.property, landlordId = landlordIdFor(req, p), a = toAddress(p.address);
