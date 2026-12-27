@@ -19,7 +19,13 @@ To turn on a provider, copy `.env.example` to `.env` and fill in its id and secr
 
 ## Emails to tenants
 
-Agents can email tenants a sign-in link when adding a tenancy, and again from the tenancy page. The result for each tenant is shown there. Emails go through [Resend](https://resend.com) over HTTPS, because the server's host blocks SMTP. This is off until `RESEND_API_KEY`, `MAIL_FROM` and `PUBLIC_URL` are set; `MAIL_FROM` must use a domain verified in Resend.
+Agents can email tenants a sign-in link when adding a tenancy, and again from the tenancy page, where the result for each tenant is shown. Emails are sent from a Gmail account through the Gmail API, because the server's host blocks SMTP. To set it up:
+
+1. In the Google Cloud project used for social login, enable the Gmail API, add the `gmail.send` scope, and publish the app (in Testing, access ends after 7 days).
+2. Add `<PUBLIC_URL>/api/gmail/callback` to the client's authorised redirect URIs.
+3. Sign in as an agent, open Manage branch > Integrations, click **Connect Gmail**, then **Send a test email**.
+
+The connection is stored encrypted with a key made from `GOOGLE_CLIENT_SECRET`. Changing that secret, or the Gmail password, means connecting again.
 
 ## Local sign-in
 
@@ -58,7 +64,8 @@ server/
   access.js           Sign-in requests from people without a record (approve / decline)
   crud.js             Create/update/delete rules, record links and property documents (agent API)
   crud-tenancy.js     Builds the tenancy document from simple form fields
-  mail.js             Emails to tenants (Resend) and their log
+  mail.js             Emails to tenants and their log
+  gmail.js            Connects a Gmail account and sends through it
   db.js               SQLite document store (one table per resource + kv table)
   seed.js             Loads data/seed.json (agent) and data/seed-<role>.json
   routes/tenant.js    /api/tenant/*   (tenant only)

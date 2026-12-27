@@ -45,6 +45,31 @@ export function MySettings() {
   );
 }
 
+const GMAIL_RESULT = {
+  cancelled: 'Connecting Gmail was cancelled.', expired: 'That attempt expired. Please try again.', failed: 'Something went wrong while connecting Gmail. Please try again.',
+  no_permission: "Gmail wasn't connected: tick “Send email on your behalf” when Google asks.", unavailable: "Google sign-in isn't set up on the server.",
+};
+function GmailCard() {
+  const { data: g, reload } = useApi('/gmail/status');
+  const [sp] = useSearchParams();
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(null);
+  if (!g) return null;
+  const run = async fn => { setBusy(true); setMsg(null); try { setMsg({ ok: await fn() }); } catch (e) { setMsg({ err: e.message }); } setBusy(false); reload(); };
+  const result = !msg && !g.ready && GMAIL_RESULT[sp.get('gmail')];
+  return (
+    <Card title="Gmail" extra={<Badge tone={g.ready ? 'green' : g.needsReconnect ? 'red' : 'grey'}>{g.ready ? 'Connected' : g.needsReconnect ? 'Reconnect needed' : 'Not connected'}</Badge>}>
+      <p>{g.ready ? <>Tenants are emailed from <b>{g.email}</b>.</> : g.needsReconnect ? <>Google no longer accepts the connection to <b>{g.email}</b>. Connect it again to email tenants.</> : 'Connect the Gmail account that tenants should be emailed from. The app can only send email, not read it.'}</p>
+      {result && <p className="error" role="alert">{result}</p>}
+      {msg?.err && <p className="error" role="alert">{msg.err}</p>}{msg?.ok && <p role="status">{msg.ok}</p>}
+      {!g.available ? <p className="muted">{GMAIL_RESULT.unavailable}</p> : <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        {g.ready && <Button disabled={busy} onClick={() => run(async () => `Test email sent to ${(await api('/gmail/test', { method: 'POST' })).to}.`)}>{busy ? 'Please wait…' : 'Send a test email'}</Button>}
+        <a className={'btn ' + (g.ready ? 'outline' : 'primary')} href="/api/gmail/start">{g.ready ? 'Use another account' : 'Connect Gmail'}</a>
+        {g.email && <Button variant="ghost" disabled={busy} onClick={() => run(async () => { await api('/gmail', { method: 'DELETE' }); return 'Gmail disconnected.'; })}>Disconnect</Button>}
+      </div>}
+    </Card>
+  );
+}
+
 export function ManageBranch() {
   const { tab } = useParams();
   const { data: c, reload } = useApi('/kv/company');
@@ -81,6 +106,7 @@ export function ManageBranch() {
         { key: 't', title: 'User type', render: r => r.can_edit_company ? 'Super Administrator' : 'Administrator' },
         { key: 'j', title: 'Job role', render: r => r.job_role || '—' },
         actionsCol(crud, 'agents')]} /></Card>}
+      {tab === 'integrations' && <GmailCard />}
       {tab === 'integrations' && (integrations || []).map(i => (
         <Card key={i.type} title={INTEGRATION_NAMES[i.type] || i.type} extra={<Badge tone={i.integrated ? 'green' : 'grey'}>{i.integrated ? 'Connected' : 'Not connected'}</Badge>}>
           <ol><li>Connect to {INTEGRATION_NAMES[i.type]?.split(' ')[0]}.</li><li>Log in and grant access when asked.</li><li>Select the branch you want to connect.</li></ol>

@@ -155,7 +155,7 @@ const TENANCY_FIELDS = [f('type', 'Tenancy type', 'select', { ...req, options: [
 const TENANT_FIELDS = [f('title', 'Title', 'select', { options: [['', '–'], ...['Mr', 'Mrs', 'Ms', 'Miss', 'Dr'].map(x => [x, x])] }), f('forename', 'First name', 'text', req), f('surname', 'Last name', 'text', req)];
 function TenancyModal({ d: { mode, row, preset }, close, done }) {
   const adding = mode !== 'edit', tenancy = adding ? null : row;
-  const { data: props } = useApi('/options/properties'), { data: staff } = useApi(adding ? '/options/agents' : null), { data: mail } = useApi(adding ? '/email-status' : null);
+  const { data: props } = useApi('/options/properties'), { data: staff } = useApi(adding ? '/options/agents' : null), { data: mail } = useApi(adding ? '/gmail/status' : null);
   const [notify, setNotify] = useState(true);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [v, setV] = useState(() => {
@@ -201,7 +201,7 @@ function TenancyModal({ d: { mode, row, preset }, close, done }) {
         ))}
         <div><button type="button" className="btn outline" onClick={() => set('tenants', [...v.tenants, { key: Date.now() }])}>Add tenant</button></div>
         {adding && (mail.ready ? <FormField f={f('notify', 'Email the tenants a link to sign in', 'checkbox')} value={notify} set={setNotify} />
-          : <p className="muted" style={{ margin: 0 }}>Tenants won't be emailed: email sending hasn't been set up yet.</p>)}
+          : <p className="muted" style={{ margin: 0 }}>Tenants won't be emailed: connect Gmail first, under Manage branch → Integrations.</p>)}
         {err && <p className="error" role="alert">{err}</p>}
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : mode === 'edit' ? 'Save changes' : 'Create tenancy'}</Button>
       </form>}

@@ -94,7 +94,7 @@ function EmailState({ log, tenant }) {
 }
 
 function EmailTenants({ t, onSent }) {
-  const { data: mail } = useApi('/email-status');
+  const { data: mail } = useApi('/gmail/status');
   const [busy, setBusy] = useState(false), [err, setErr] = useState('');
   const send = async () => {
     setBusy(true); setErr('');
@@ -103,7 +103,7 @@ function EmailTenants({ t, onSent }) {
   };
   return <>
     <Button variant="outline" disabled={busy || !mail?.ready} onClick={send}>{busy ? 'Sending…' : t.detail.emails?.length ? 'Resend emails' : 'Email tenants'}</Button>
-    {mail && !mail.ready && <p className="muted">Email sending hasn't been set up yet.</p>}
+    {mail && !mail.ready && <p className="muted">To email tenants, <Link to={`${base}/agent-manage-company/integrations`}>connect Gmail</Link>.</p>}
     {err && <p className="error" role="alert">{err}</p>}
   </>;
 }
