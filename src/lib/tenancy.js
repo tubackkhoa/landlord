@@ -2,8 +2,8 @@
 
 export const DEPOSIT_SCHEMES = ['DPS Custodial', 'DPS Insurance', 'MyDeposits Custodial', 'MyDeposits Insurance', 'TDS Custodial', 'TDS Insurance'];
 
-// The most a deposit can be: 5 weeks' rent, or 6 weeks' when the yearly rent is over £50,000. Rounded down to the penny.
-export const depositWeeks = monthlyRent => (monthlyRent * 12 > 50000 ? 6 : 5);
+// The most a deposit can be: 5 weeks' rent, or 6 weeks' when the yearly rent is £50,000 or more (Tenant Fees Act 2019). Rounded down to the penny.
+export const depositWeeks = monthlyRent => (monthlyRent * 12 >= 50000 ? 6 : 5);
 export function maxDeposit(monthlyRent) {
   const pence = Math.round(+monthlyRent * 100);
   return pence > 0 ? Math.floor((pence * 12 * depositWeeks(+monthlyRent)) / 52) / 100 : '';

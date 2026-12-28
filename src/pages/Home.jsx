@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FaFileSignature, FaAward, FaPoundSign, FaBolt, FaFire, FaTint, FaHome, FaPlusCircle } from 'react-icons/fa';
-import { Page, Card, DataTable, Button } from '../components/ui';
+import { FaFileSignature, FaAward, FaPoundSign, FaPlusCircle } from 'react-icons/fa';
+import { Page, Card, DataTable, Button, Loading } from '../components/ui';
 import { AccessRequests } from './AccessRequests';
-import { useApi, base, fmtDate, addr, TENANCY_TYPES, STAGES } from '../lib/api';
+import { useApi, api, base, fmtDate, addr, TENANCY_TYPES, STAGES } from '../lib/api';
 
 const STAGE_TABS = [
   ['drafts', 'Drafts', 'A tenancy has been created but the tenants have either not yet been added or contacted.'],
@@ -15,18 +15,32 @@ const STAGE_TABS = [
 // rows come either as search/tenancy shape {tenancy, property} or agent-home list shape {id, stage, property:{address:{line1}}}
 const T = r => r.tenancy || r;
 
+// What tenants asked for in their portal
+function TenantRequests({ rows, reload }) {
+  const [err, setErr] = useState('');
+  if (!rows?.length) return null;
+  const close = async r => { if (!confirm(`Close the request of ${r.name}? Do this once you have removed the data you don't have to keep, and told them.`)) return; setErr(''); try { await api(`/tenancies/${r.tenancyId}/tenants/${r.tenantId}/deletion-request`, { method: 'DELETE' }); } catch (e) { setErr(e.message); } reload(); };
+  return (
+    <Card title="Tenant requests">
+      {err && <p className="error" role="alert">{err}</p>}
+      {rows.map(r => <div key={r.type + r.tenantId} className="reminder access-row"><span><b>{r.name}</b> {r.type === 'guarantor' ? 'suggested a guarantor' : 'asked to have their account and data deleted'}<div className="sub">{addr(r.address)} · {fmtDate(r.at)}</div></span>
+        <Link to={`${base}/tenancy/${r.tenancyId}/overview`}>View tenancy</Link>{r.type === 'deletion' && <Button variant="outline" onClick={() => close(r)}>Mark as done</Button>}</div>)}
+    </Card>
+  );
+}
+
 export default function Home() {
-  const { data: d } = useApi('/dashboard');
+  const { data: d, error, reload } = useApi('/dashboard');
   const { data: session } = useApi('/session');
   const [stage, setStage] = useState('drafts');
   const nav = useNavigate();
-  if (!d) return <Page><p>Loading…</p></Page>;
-  const pct = d.statistics?.rpiActiveInsurancePercentage ?? 0;
+  if (!d) return <Loading error={error} reload={reload} />;
+  const pct = d.coverage;
   const reminders = [
-    [FaFileSignature, '#3a9b88', d.statistics?.unsignedTermsOfBusinessCount, 'Unsigned Terms of Business', `${base}/terms-of-business`],
+    [FaFileSignature, '#3a9b88', d.unsignedTerms, 'Unsigned Terms of Business', `${base}/terms-of-business`],
     [FaAward, '#d33', d.certStats?.expiredCertificatesCount, 'Expired certificates', `${base}/property-certificates`],
     [FaAward, '#e8a33d', d.certStats?.expiringCertificatesCount, 'Expiring in < 30 days', `${base}/property-certificates`],
-    [FaPoundSign, '#3a9b88', 0, 'Assured Tenancies with outstanding move in payments', `${base}/tenancies/all`],
+    [FaPoundSign, '#3a9b88', d.unpaidMoveIns, 'Open tenancies with outstanding move in payments', `${base}/tenancies/open`],
   ];
   const rows = d.stages[stage] || [];
   return (
@@ -34,7 +48,8 @@ export default function Home() {
       <h1>Hello, {session?.user?.forename?.trim() || 'there'}</h1>
       <p style={{ fontSize: 18, margin: '0 0 24px' }}>You're logged in to <b>{session?.company?.name}</b></p>
       <hr style={{ border: 0, borderTop: '1px solid #dde', marginBottom: 28 }} />
-      <AccessRequests />
+      <AccessRequests onApproved={reload} />
+      <TenantRequests rows={d.requests} reload={reload} />
 
       <div className="grid c3">
         <Card title="Important Reminders">
@@ -45,16 +60,14 @@ export default function Home() {
         <Card title="Rent Protection Insurance">
           <div style={{ display: 'flex', alignItems: 'center', gap: 24, padding: '20px 0' }}>
             <div className="donut" style={{ background: `conic-gradient(var(--navy) ${pct * 3.6}deg, #e8e8ea 0)` }}><div>{Math.round(pct)}%</div></div>
-            <p style={{ fontSize: 18 }}>% of your properties with <Link to={`${base}/rent-protection`}>active policies</Link></p>
+            <p style={{ fontSize: 18 }}>of your properties have <Link to={`${base}/rent-protection`}>active policies</Link></p>
           </div>
           <Button variant="outline" style={{ width: '100%' }} onClick={() => nav(`${base}/rent-protection`)}><FaPlusCircle /> Add Rent Protection Insurance</Button>
         </Card>
         <Card title="Tenancies ending soon">
-          <div style={{ display: 'flex', gap: 16, color: '#444', margin: '14px 0' }}><span><FaBolt /> Electricity</span><span><FaFire /> Gas</span><span><FaTint /> Water</span><span><FaHome /> Council</span></div>
           <p style={{ fontSize: 18 }}><b>{d.endingSoon}</b> ending within 60 days</p>
-          <h3>You add a move out, we'll do the rest</h3>
-          <p className="muted">We'll update energy, water and council tax bills during the void period. Ahead of the new tenancy starting, we'll also manage the utility admin.</p>
-          <Button variant="outline" style={{ width: '100%' }} onClick={() => nav(`${base}/utility-management`)}>View tenancies ending soon</Button>
+          <p className="muted">Add a move out for each one to keep track of the electricity, gas, water and council tax accounts.</p>
+          <Button variant="outline" style={{ width: '100%' }} onClick={() => nav(`${base}/tenancies/ending`)}>View tenancies ending soon</Button>
         </Card>
       </div>
 

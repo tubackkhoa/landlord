@@ -2,9 +2,10 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { FaBolt, FaHome, FaFilter, FaShieldAlt, FaUmbrella, FaLeaf, FaFire, FaLightbulb, FaFilePdf, FaUpload, FaPen, FaTrash, FaCalendarAlt, FaChevronDown, FaChevronUp, FaClock, FaUserCheck, FaUser, FaMinusCircle } from 'react-icons/fa';
-import { Page, Card, Badge, Button, Tabs, Modal, NotFound } from '../components/ui';
+import { Page, Card, Badge, Button, Tabs, Loading, Modal, NotFound } from '../components/ui';
 import { ContactCard, hasContact } from '../components/SiteInfo';
-import { api, useApi, fmtDate, money, titleCase, UTILITY_STATUS } from '../lib/api';
+import { api, useApi, fmtDate, money, SERVICE_LEVEL, titleCase, UTILITY_STATUS } from '../lib/api';
+import { readFile } from '../components/crud';
 import { useSession } from '../auth/session';
 
 const line = a => [a.line1, a.line2].filter(Boolean).join(', ');
@@ -28,22 +29,22 @@ export function LandlordHubHome() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState({ company: [], hmo: [] });
   const [open, setOpen] = useState(false);
-  const { data, reload } = useApi('/landlord/home', { q, company: filter.company.join(','), hmo: filter.hmo.join(',') });
+  const { data, error, reload } = useApi('/landlord/home', { q, company: filter.company.join(','), hmo: filter.hmo.join(',') });
   const nav = useNavigate();
-  if (!data) return null;
+  if (!data) return <Loading error={error} reload={reload} />;
   return (
     <Page>
       <h1 className="ll-title">Welcome back to your landlord hub</h1>
       <div className={'ll-grid' + (hasContact() ? '' : ' one')}>
         <div>
           <Card title={<><FaBolt /> Action centre</>}>
-            <p>We're centralising your tasks, starting with Terms of Business, Rental Contract signing, and AML checks. For all other actions, please continue to check your email.</p>
+            <p>Contracts and Terms of Business that need your signature appear here. For anything else, please check your email.</p>
             {data.actions.length === 0 && <div className="ll-box muted">You're all caught up — no actions due.</div>}
             {data.actions.map(a => (
-              <div key={a.type + a.tenancyId} className="ll-box ll-action">
+              <div key={a.type + (a.tenancyId ?? a.termsId)} className="ll-box ll-action">
                 <div><b>{ACTION[a.type] || titleCase(a.type)}</b><div className="muted">{full(a.property.address)}</div></div>
                 <span className="ll-due"><FaClock color="#f0932b" /> Due now</span>
-                <Button onClick={() => nav(`/landlord-hub/sign/${a.tenancyId}`)}>Review and sign</Button>
+                <Button onClick={() => nav(a.termsId ? `/landlord-hub/terms/${a.termsId}` : `/landlord-hub/sign/${a.tenancyId}`)}>Review and sign</Button>
               </div>
             ))}
           </Card>
@@ -113,7 +114,7 @@ export function LandlordProperty() {
       {tab === 'overview' && <PropertyOverview d={data} reload={reload} b={b} />}
       {tab === 'tenancies' && <PropertyTenancies d={data} />}
       {tab === 'termsOfBusiness' && <Card><div className="table-wrap"><table className="table"><thead><tr>{['Service level', 'Status', 'Date created', 'Management fee', 'Fee frequency'].map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{data.termsOfBusiness.length ? data.termsOfBusiness.map((t, i) => <tr key={i}><td>{MGMT[t.serviceLevel] || t.serviceLevel}</td><td>{titleCase(t.status)}</td><td>{fmtDate(t.createdAt)}</td><td>{t.managementFee}</td><td>{t.feeFrequency}</td></tr>) : <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>No results found.</td></tr>}</tbody></table></div>
+        <tbody>{data.termsOfBusiness.length ? data.termsOfBusiness.map((t, i) => <tr key={i}><td>{MGMT[t.serviceLevel] || SERVICE_LEVEL[t.serviceLevel] || t.serviceLevel}</td><td>{t.id && t.text ? <Link to={`/landlord-hub/terms/${t.id}`}>{t.status === 'signed' ? 'Signed' : 'Read and sign'}</Link> : titleCase(t.status)}</td><td>{fmtDate(t.createdAt)}</td><td>{t.managementFee}</td><td>{t.feeFrequency}</td></tr>) : <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>No results found.</td></tr>}</tbody></table></div>
         <div className="muted" style={{ textAlign: 'right' }}>{data.termsOfBusiness.length ? `1 - ${data.termsOfBusiness.length}` : '0 - 0'} of {data.termsOfBusiness.length}</div></Card>}
       {tab === 'utilities' && <Card>{data.moves.propertyMoves.length ? data.moves.propertyMoves.map(m => <div key={m.id} className="ll-box"><div className="ll-row"><b>{titleCase(m.type)} · {fmtDate(m.date)}</b><Badge tone={m.status === 'inProgress' ? 'amber' : 'green'}>{titleCase(m.status)}</Badge></div>
         {m.utilities.map((u, i) => { const [label, tone] = UTILITY_STATUS[u.status] || [titleCase(u.status), 'grey']; return <div key={i} className="ll-row" style={{ marginTop: 8 }}><span>{titleCase(u.type)}{u.supplier && <span className="muted"> · {u.supplier}</span>}</span><Badge tone={tone}>{label}</Badge></div>; })}</div>)
@@ -155,7 +156,7 @@ function PropertyOverview({ d, reload, b }) {
             <div key={s.type} className="ll-box">
               <div className="ll-row"><b><Icon /> {label}</b>{s.status !== 'uploaded' && <Badge tone={s.status === 'expired' ? 'red' : 'grey'}>{titleCase(s.status)}</Badge>}</div>
               <p>{s.hasDocument ? (s.expiresAt ? `${s.status === 'expired' ? 'Expired' : 'Expires'} ${fmtDate(s.expiresAt)}` : 'Uploaded') : 'No certificate on file'}</p>
-              {s.hasDocument && <div className="muted" style={{ marginBottom: 8 }}>{s.canEdit ? `Added by you: ${s.fileName}` : 'Supplied by your agent'}</div>}
+              {s.hasDocument && <div className="muted" style={{ marginBottom: 8 }}>{s.canEdit ? `Added by you: ${s.fileName}` : 'Supplied by your agent'}{s.fileUrl && <> · <a href={s.fileUrl} target="_blank" rel="noreferrer">Open</a></>}</div>}
               {(s.canEdit || s.canUpload) && <LinkButton onClick={() => setUpload(s.type)}><FaUpload /> {s.canEdit ? 'Replace' : 'Upload'}</LinkButton>}
               {s.canEdit && <> <LinkButton onClick={() => confirm('Remove this certificate?') && save(async () => { await api(`/landlord/property/${p.id}/safety/${s.type}`, { method: 'DELETE' }); reload(); })}><FaTrash /> Remove</LinkButton></>}
             </div>); })}
@@ -191,10 +192,10 @@ function UploadModal({ type, onSave, onClose }) {
   const [expiresAt, setExp] = useState('');
   return (
     <Modal title={`Upload ${DOCS[type]?.[0] || type} certificate`} onClose={onClose}>
-      <form className="form" onSubmit={e => { e.preventDefault(); save(() => onSave({ fileName: file?.name, expiresAt })); }}>
-        <label><span>Certificate (PDF or image)</span><input className="input" type="file" accept=".pdf,image/*" required onChange={e => setFile(e.target.files[0])} /></label>
+      <form className="form" onSubmit={e => { e.preventDefault(); save(async () => onSave({ fileName: file.name, expiresAt, data: await readFile(file) })); }}>
+        <label><span>Certificate (PDF or image, up to 10 MB)</span><input className="input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" required onChange={e => setFile(e.target.files[0])} /></label>
         <label><span>Expiry date</span><input className="input" type="date" min={new Date().toISOString().slice(0, 10)} required value={expiresAt} onChange={e => setExp(e.target.value)} /></label>
-        <p className="muted">Only the file name and expiry date are saved, not the file itself.</p>
+        <p className="muted">Your agent can open this file.</p>
         {error}
         <Button type="submit" disabled={busy}>Upload</Button>
       </form>
@@ -220,7 +221,7 @@ function PropertyTenancies({ d }) {
           {open[t.id] && <div className="ll-details">
             <div><h4>Tenants</h4>{t.tenants.map(x => <div key={x.id}>{x.name}{x.guarantor && <span className="muted"> (guarantor: {x.guarantor.name})</span>}</div>)}</div>
             <div><h4>Deposit</h4>{t.deposit ? <>{money(t.deposit.amount)} · {titleCase(t.deposit.type.toLowerCase())}<div className="muted">{[t.deposit.provider, t.deposit.holder && `held by ${t.deposit.holder}`].filter(Boolean).join(' · ')}</div></> : 'None'}</div>
-            <div><h4>Documents</h4>{t.documents.map(doc => <div key={doc.fileId}><FaFilePdf /> {titleCase(doc.type)} <span className="muted">— {titleCase(doc.status)} {doc.completedDate && fmtDate(doc.completedDate)}</span></div>)}
+            <div><h4>Documents</h4>{t.documents.map(doc => <div key={doc.fileId}><FaFilePdf /> {doc.url ? <a href={doc.url} target="_blank" rel="noreferrer">{titleCase(doc.type)}</a> : titleCase(doc.type)} <span className="muted">— {titleCase(doc.status)} {doc.completedDate && fmtDate(doc.completedDate)}</span></div>)}
               {t.landlordSignedAt && <div><FaFilePdf /> Tenancy Agreement <span className="muted">— signed by you {fmtDate(t.landlordSignedAt)}</span></div>}</div>
           </div>}
         </Card>);
@@ -229,7 +230,8 @@ function PropertyTenancies({ d }) {
   </>);
 }
 
-// Action centre → "Review and sign" (rental contract). Signing is stored locally.
+const plain = s => s.trim().replace(/\s+/g, ' ').toLowerCase();
+// Action centre → "Review and sign" (rental contract)
 export function SignContract() {
   const { id } = useParams();
   const { session } = useSession();
@@ -248,18 +250,39 @@ export function SignContract() {
           <div><h4>Type</h4>{TTYPE[t.type] || t.type} | {MGMT[t.managementLevel]}</div>
           <div><h4>Tenants</h4>{t.tenants.map(x => x.name).join(', ')}</div>
           <div><h4>Deposit</h4>{t.deposit ? [money(t.deposit.amount), t.deposit.provider].filter(Boolean).join(' · ') : 'None'}</div>
-          <div><h4>Documents</h4>{t.documents.map(doc => <div key={doc.fileId}>{titleCase(doc.type)} — {titleCase(doc.status)}</div>)}</div>
+          <div><h4>Documents</h4>{t.documents.length ? t.documents.map(doc => <div key={doc.fileId}>{doc.url ? <a href={doc.url} target="_blank" rel="noreferrer">Open the tenancy agreement</a> : titleCase(doc.type)}</div>) : 'None yet'}</div>
         </div>
       </Card>
       <Card title="Signature">
-        {data.signedAt ? <p><Badge tone="green">Signed</Badge> You signed this contract on {fmtDate(data.signedAt)}. <Link to="/landlord-hub/home">Back to home</Link></p> : !data.canSign ? <p>This contract doesn't need your signature. <Link to="/landlord-hub/home">Back to home</Link></p> : (
-          <form className="form" onSubmit={e => { e.preventDefault(); save(async () => { await api(`/landlord/tenancy/${id}/sign`, { method: 'POST', body: { name } }); reload(); }); }}>
+        {data.signedAt ? <p><Badge tone="green">Signed</Badge> You signed this contract on {fmtDate(data.signedAt)}. <Link to="/landlord-hub/home">Back to home</Link></p> : !data.canSign ? <p>{data.waitingForAgreement ? "Your agent hasn't added the tenancy agreement yet. You can sign it once it is here." : "This contract doesn't need your signature."} <Link to="/landlord-hub/home">Back to home</Link></p> : (
+          <form className="form" onSubmit={e => { e.preventDefault(); save(async () => { await api(`/landlord/tenancy/${id}/sign`, { method: 'POST', body: { name, fileId: t.documents[0]?.fileId } }); reload(); }); }}>
             <p>By typing your full name below you confirm you have reviewed the tenancy agreement and agree to its terms.</p>
             <label><span>Type your full name ({me})</span><input className="input" required value={name} onChange={e => setName(e.target.value)} /></label>
             {saveError}
-            <Button type="submit" disabled={busy || name.trim().toLowerCase() !== me.toLowerCase()}>Sign contract</Button>
+            <Button type="submit" disabled={busy || plain(name) !== plain(me)}>Sign contract</Button>
           </form>)}
       </Card>
+    </Page>
+  );
+}
+
+export function SignTerms() {
+  const { id } = useParams(), { session } = useSession(), { data: x, error, reload } = useApi(`/landlord/terms/${id}`), [name, setName] = useState('');
+  const { save, busy, error: saveError } = useSave(), me = session.user.name;
+  if (error) return <NotFound />;
+  if (!x) return null;
+  return (
+    <Page crumb={<><Link to="/landlord-hub/home">Home</Link> / Terms of Business</>} title="Terms of Business" sub={x.address}>
+      <Card title={`With ${x.company.name}`}>
+        <div className="ll-details"><div><h4>Service level</h4>{SERVICE_LEVEL[x.serviceLevel]}</div><div><h4>Fee</h4>{x.managementFee}, {x.feeFrequency.toLowerCase()}</div></div>
+        <h4>Terms</h4><p className="long-text">{x.text}</p>
+      </Card>
+      <Card title="Signature">{x.status === 'signed' ? <p><Badge tone="green">Signed</Badge> By {x.signedBy} on {fmtDate(x.signedAt)}. <Link to="/landlord-hub/home">Back to home</Link></p> : (
+        <form className="form" onSubmit={e => { e.preventDefault(); save(async () => { await api(`/landlord/terms/${id}/sign`, { method: 'POST', body: { name, version: x.version } }); reload(); }); }}>
+          <p>By typing your full name below you confirm that you have read these terms and agree to them.</p>
+          <label><span>Type your full name ({me})</span><input className="input" required value={name} onChange={e => setName(e.target.value)} /></label>
+          {saveError}<Button type="submit" disabled={busy || plain(name) !== plain(me)}>Sign terms</Button>
+        </form>)}</Card>
     </Page>
   );
 }

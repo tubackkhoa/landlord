@@ -1,0 +1,56 @@
+// What agents do with a tenancy besides editing it: answer what tenants asked for in their portal, and review the rent.
+import { repo } from './db.js';
+import { fail, tx, update, validDate } from './crud.js';
+import { tenantState, tenantSteps, today } from './lifecycle.js';
+
+const tenancyOf = req => (/^\d{1,15}$/.test(req.params.id) && repo.get('tenancies', req.params.id)) || fail(404, 'not found');
+const tenantOf = (req, t) => (t.detail?.tenants || []).find(x => String(x.id) === req.params.tid) || fail(404, 'not found');
+const saveDetail = (t, patch) => repo.update('tenancies', t.id, { detail: { ...t.detail, ...patch } });
+const sameEmail = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
+
+// Per tenant: their application answers, guarantor and deletion request
+export const portalOf = t => Object.fromEntries((t.detail?.tenants || []).map(x => { const s = tenantState(x.id); return [x.id, { steps: tenantSteps(t), application: s.application || {}, guarantor: s.guarantor || null, deleteRequestedAt: s.deleteRequestedAt || null }]; }));
+
+// Everything tenants are waiting for, for the home page
+export const tenantRequests = () => repo.all('tenancies').flatMap(t => (t.detail?.tenants || []).flatMap(x => {
+  const s = tenantState(x.id), row = { tenancyId: t.id, tenantId: x.id, name: x.contactDetails?.fullname, email: (x.email || '').trim().toLowerCase(), address: t.property.address };
+  return [...(s.guarantor ? [{ ...row, type: 'guarantor', at: s.guarantor.requestedAt }] : []), ...(s.deleteRequestedAt ? [{ ...row, type: 'deletion', at: s.deleteRequestedAt }] : [])];
+})).filter((x, i, all) => x.type !== 'deletion' || all.findIndex(y => y.type === 'deletion' && y.email === x.email) === i).sort((a, b) => b.at.localeCompare(a.at)); // one deletion request per person
+
+const review = t => ({ rentReviews: [], currentRentReview: null, ...t.detail?.['rent-review'] });
+
+export function tenancyActions(app) {
+  // Accept: the guarantor goes on the tenancy. Refuse: the tenant can enter someone else.
+  app.post('/api/tenancies/:id/tenants/:tid/guarantor', tx(req => {
+    const t = tenancyOf(req), x = tenantOf(req, t), s = tenantState(x.id), g = s.guarantor || fail(404, 'This request no longer exists');
+    if (typeof req.body?.accept !== 'boolean') fail(400, 'accept must be true or false');
+    if (req.body.accept) {
+      const guarantor = { id: x.id, stage: 7, name: [g.title, g.firstName, g.lastName].filter(Boolean).join(' '), email: g.email, phone: g.phone, acceptedAt: new Date().toISOString() };
+      const tenants = t.detail.tenants.map(y => (y.id === x.id ? { ...y, needsGuarantor: true, guarantor } : y)), i = tenants.findIndex(y => y.id === x.id);
+      repo.update('tenancies', t.id, { tenancy: { ...t.tenancy, tenants: (t.tenancy.tenants || []).map((y, j) => (j === i ? { ...y, needsGuarantor: true, guarantor } : y)) }, detail: { ...t.detail, tenants } });
+    }
+    const { guarantor: _, ...rest } = s; repo.kvSet(`tenant_state:${x.id}`, rest); return { ok: true };
+  }));
+  // The agency decides what it has to keep by law, so nothing is deleted here: this only closes the request
+  app.delete('/api/tenancies/:id/tenants/:tid/deletion-request', tx(req => {
+    const { email } = tenantOf(req, tenancyOf(req));
+    for (const t of repo.all('tenancies')) for (const x of t.detail?.tenants || []) if (sameEmail(x.email, email)) { const { deleteRequestedAt, ...rest } = tenantState(x.id); if (deleteRequestedAt) repo.kvSet(`tenant_state:${x.id}`, rest); }
+    return { ok: true };
+  }));
+
+  app.put('/api/tenancies/:id/rent-review', tx(req => { // start or change
+    const t = tenancyOf(req), rent = Math.round(+req.body?.rent * 100) / 100, from = validDate(req.body?.effectiveDate, 'Start date of the new rent');
+    if (t.tenancy.stage !== 6) fail(409, 'Only a complete tenancy can have a rent review');
+    if (!(rent > 0)) fail(400, 'New rent must be more than 0'); if (!from) fail(400, 'Start date of the new rent is required');
+    const r = review(t); saveDetail(t, { 'rent-review': { ...r, currentRentReview: { rent, effectiveDate: from.slice(0, 10), startedAt: r.currentRentReview?.startedAt || new Date().toISOString(), startedBy: r.currentRentReview?.startedBy || req.user.name } } });
+    return { ok: true };
+  }));
+  app.delete('/api/tenancies/:id/rent-review', tx(req => { const t = tenancyOf(req), r = review(t); if (!r.currentRentReview) fail(404, 'No rent review'); saveDetail(t, { 'rent-review': { ...r, currentRentReview: null } }); return { ok: true }; }));
+  app.post('/api/tenancies/:id/rent-review/apply', tx((req, ctx) => {
+    const t = tenancyOf(req), r = review(t), now = r.currentRentReview || fail(404, 'No rent review');
+    if (now.effectiveDate > today()) fail(409, 'The new rent has not started yet');
+    const previousRent = (t.detail?.main?.monthlyRentalAmount?.amount ?? 0) / 100;
+    saveDetail(t, { 'rent-review': { ...r, currentRentReview: null, rentReviews: [...r.rentReviews, { effectiveDate: now.effectiveDate, previousRent, rent: now.rent, appliedAt: new Date().toISOString(), appliedBy: req.user.name }] } });
+    update('tenancies', t.id, { monthlyRent: now.rent }, ctx); return { ok: true };
+  }));
+}

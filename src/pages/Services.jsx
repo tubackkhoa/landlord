@@ -1,22 +1,21 @@
-import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Page, ResourceTable, Badge, Tabs, Button, Card, DataTable } from '../components/ui';
-import { api, base, addr, fmtDate, useApi } from '../lib/api';
+import { Page, ResourceTable, Badge, Tabs, Button } from '../components/ui';
+import { base, addr, fmtDate } from '../lib/api';
+import { applicationStatus, useApplicationForms } from '../components/Applications';
 import { useCrud, actionsCol } from '../components/crud';
 
 export function Applications() {
   const nav = useNavigate();
-  const crud = useCrud(), [n, setN] = useState(0);
+  const crud = useCrud((mode, r) => mode === 'add' && r.token && forms.send(r));
+  const forms = useApplicationForms(crud);
   return (
-    <Page title="Applications" actions={<Button onClick={() => crud.add('applications')}>Send form</Button>}>
-      {crud.ui}
-      <ResourceTable resource="applications" version={crud.version + n} onRowClick={r => nav(`${base}/agent_manage_property/${r.propertyId}/applications`)} columns={[
+    <Page title="Applications" actions={<Button onClick={() => crud.add('applications')}>Add application</Button>}>
+      {crud.ui}{forms.ui}
+      <ResourceTable resource="applications" version={crud.version} onRowClick={r => nav(`${base}/agent_manage_property/${r.propertyId}/applications`)} columns={[
         { key: 'a', title: 'Applicant', render: r => <><div>{r.applicantName}</div><div className="sub">{r.applicantEmail}</div></> },
         { key: 'p', title: 'Property address', render: r => addr(r.propertyAddress) },
         { key: 'd', title: 'Date sent', render: r => fmtDate(r.dateFormSent) },
-        { key: 's', title: 'Status', render: r => r.applicationIsComplete ? 'Completed' : 'Pending' },
-        { key: 'ai', title: 'AI score', render: r => r.analysis?.score ?? '-' },
-        { key: 'x', title: 'Application', render: r => <Button variant="ghost" className="btn ghost sm" onClick={async e => { e.stopPropagation(); await api(`/applications/${r.id}`, { method: 'PUT', body: { status: r.status === 'archived' ? 'active' : 'archived' } }); setN(n + 1); }}>{r.status === 'archived' ? 'Unarchive' : 'Archive'}</Button> },
+        { key: 's', title: 'Status', render: applicationStatus }, forms.col,
         actionsCol(crud, 'applications'),
       ]} />
     </Page>
@@ -42,30 +41,20 @@ export function Utilities() {
   );
 }
 
+const REF_TABS = [['open', 'Open'], ['accepted', 'Decided']];
 export function Referencing() {
-  const { tab } = useParams();
-  const [q, setQ] = useState('');
-  const TABS = [['open', 'Open'], ['accepted', 'Accepted'], ['sanctions', 'Sanctions'], ['vouch-reports', 'Vouch Reports']];
+  const { tab } = useParams(), crud = useCrud(), shown = tab === 'accepted' ? 'accepted' : 'open';
   return (
-    <Page title="Referencing applications" actions={<a>Switch to classic dashboard</a>}>
-      <Tabs items={TABS.map(([k, l]) => ({ to: `${base}/standalone-referencing/applications/${k}`, label: l }))} />
-      {tab === 'sanctions' ? <Card><p className="muted">No sanctions checks found.</p></Card>
-        : tab === 'vouch-reports' ? <Card>
-          <p>This search tool allows you to retrieve any reports from your previous Vouch account. Search by applicant first and/or last name, unique Vouch number (VCH number) or email address.</p>
-          <input className="input" placeholder="Search Vouch reports…" value={q} onChange={e => setQ(e.target.value)} />
-          {q.length > 2 && <VouchResults q={q} />}
-        </Card>
-          : <ResourceTable key={tab} resource="referencing" params={{ tab, sort: 'moveInDate' }} columns={REF_COLS} />}
+    <Page title="Referencing" sub="Keep track of applicants' references. The checks themselves are done outside this site." actions={<Button onClick={() => crud.add('referencing')}>Add reference</Button>}>
+      {crud.ui}
+      <Tabs items={REF_TABS.map(([k, l]) => ({ to: `${base}/standalone-referencing/applications/${k}`, label: l }))} />
+      <ResourceTable key={shown} resource="referencing" version={crud.version} params={{ tab: shown, sort: shown === 'open' ? 'moveInDate' : '-moveInDate' }} columns={[...REF_COLS, actionsCol(crud, 'referencing')]} />
     </Page>
   );
-}
-function VouchResults({ q }) {
-  const { data } = useApi('/referencing', { q, limit: 50 });
-  return <DataTable rows={data?.results} columns={REF_COLS} empty="No matching reports" />;
 }
 const REF_COLS = [
   { key: 'p', title: 'Property', render: r => <><div>{addr(r.address)}</div><div className="sub">Move in {fmtDate(r.moveInDate)} · {r.tenancyType}</div></> },
   { key: 'a', title: 'Applicants', render: r => r.applicants.map(a => <div key={a.id}>{a.fullName} <span className="sub">{a.phone} · {a.email}</span></div>) },
-  { key: 'o', title: 'Status', render: r => r.outcome ? <Badge tone={r.outcome === 'accepted' ? 'green' : 'amber'}>{r.outcome[0].toUpperCase() + r.outcome.slice(1)}</Badge> : r.applicants.map(a => <div key={a.id}><Badge tone={a.outcome === 'Pass' ? 'green' : 'amber'}>{a.outcome}</Badge></div>) },
+  { key: 'o', title: 'Status', render: r => r.outcome ? <Badge tone={r.outcome === 'accepted' ? 'green' : 'red'}>{r.outcome[0].toUpperCase() + r.outcome.slice(1)}</Badge> : r.applicants.map(a => <div key={a.id}><Badge tone={a.outcome === 'Pass' ? 'green' : 'amber'}>{a.outcome}</Badge></div>) },
   { key: 's', title: 'Identity · Credit · Residential · Income', render: r => r.applicants.map(a => <div key={a.id} className="sub">{(a.sections || []).map(s => `${s.name}: ${s.recommendation}`).join(' · ') || '—'}</div>) },
 ];

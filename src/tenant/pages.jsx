@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FaClock, FaCheckCircle, FaChevronRight, FaWifi, FaExclamationCircle } from 'react-icons/fa';
 import { Page, Card, Tabs, Button, Badge, Modal, DataTable, NotFound } from '../components/ui';
-import { site, useApi, api, fmtDate, money, addr } from '../lib/api';
+import { site, useApi, api, fmtDate, money, TITLES } from '../lib/api';
 import { ContactCard, FeedbackCard } from '../components/SiteInfo';
 import { useSession } from '../auth/session';
 
@@ -60,8 +60,9 @@ export function TenantHome() {
   );
 }
 
-const STEPS = ['Holding Deposit', 'Referencing', 'Sign', 'Pay'];
-const stepIndex = ({ tenancy, tenant: { stage, allSigned } }) => (tenancy.stage === 6 ? 4 : stage <= 2 ? 0 : stage <= 4 ? 1 : allSigned ? 3 : 2); // 6 = complete, 5/7 = final signing
+const DOC_NAMES = { agreement: 'Tenancy agreement', guide: 'Tenancy guide', other: 'Other document' };
+const STEPS = ['Application', 'Referencing', 'Sign', 'Complete'];
+const stepIndex = ({ tenancy, tenant: { stage, allSigned } }) => (tenancy.stage === 6 ? 4 : stage <= 2 ? 0 : ![5, 7].includes(tenancy.stage) ? 1 : allSigned ? 3 : 2); // 6 = complete, 5/7 = final signing
 
 export function TenancyHome() {
   const { tab = 'overview' } = useParams();
@@ -69,7 +70,7 @@ export function TenancyHome() {
   const nav = useNavigate();
   const { data: bb } = useApi('/tenant/broadband');
   if (!me) return loading(error);
-  const t = me.tenant.id, cur = stepIndex(me), files = me.files || {};
+  const t = me.tenant.id, cur = stepIndex(me), docs = me.documents, pay = me.moveInMonies?.shouldPay;
   return (
     <Page>
       <h1>Hi {me.tenant.contactDetails.forename}, welcome to {site.agency.name}! 👋</h1>
@@ -86,6 +87,10 @@ export function TenancyHome() {
           <div><b>Continue your tenancy application</b><div className="muted">There are a few things you need to do to progress your tenancy application.</div></div>
           <Button onClick={() => nav(`/tenant-application-preview/${t}`)}>Continue tenancy application</Button>
         </div>}
+        {me.canSign && <div className="alert"><div><b>Sign your tenancy agreement</b><div className="muted">Read the agreement and sign it to go ahead.</div></div><Button onClick={() => nav(`/tenant/${t}/sign`)}>Read and sign</Button></div>}
+        {me.waitingForAgreement && <p className="muted">Your agent is preparing the tenancy agreement. You can sign it here soon.</p>}
+        {cur === 3 && !pay && <p className="muted">You have signed. Your agent completes the tenancy when everyone has signed.</p>}
+        {pay && <div className="alert"><div><b>Pay your move in monies</b></div><Button onClick={() => nav(`/tenant_contract_signed/${t}`)}>See how to pay</Button></div>}
       </Card>
       <Tabs items={[{ to: `/tenant/${t}/tenancy-home/overview`, label: 'Overview' }, { to: `/tenant/${t}/tenancy-home/documents`, label: 'Documents' }]} />
       {tab === 'overview' ? (
@@ -102,21 +107,18 @@ export function TenancyHome() {
             {(me.tenant.needsGuarantor || me.state.guarantor) && <div className="kv"><div className="label">Guarantor</div>{me.tenant.guarantorName || <Link to={`/provide-guarantor/${t}`}>{me.state.guarantor ? 'View guarantor request' : 'Provide a guarantor'}</Link>}</div>}
           </Card>
           <div>
-            <Card className="promo-banner"><b>Set up your bills in one go — energy, broadband and more.</b>
-              <ul className="checks"><li>One form instead of five</li><li>Saves you up to 7 hours of research, forms and calls</li><li>Everything ready for day one</li></ul></Card>
             {bb?.length > 0 && <Card title={<><FaWifi /> Broadband deals</>} extra={<Link to={`/broadband/${t}`}>See deals</Link>}>
               <h2>Get your new place online before you move in</h2>
               <p>Compare speeds and prices from leading providers, and have it set up ready for day one.</p>
-              <div style={{ display: 'flex', gap: 8 }}><Badge tone="blue">Up to £100 voucher</Badge><Badge tone="blue">Speeds to suit your needs</Badge></div>
               <p className="muted">{bb.length} deals available from {[...new Set(bb.map(o => o.provider))].join(', ')}</p>
             </Card>}
           </div>
         </div>
       ) : (
         <Card title="Documents">
-          <DataTable rows={Object.entries(files).filter(([, v]) => v).map(([k, v]) => ({ id: k, k, v }))} empty="No documents yet" columns={[
-            { key: 'n', title: 'Document', render: r => r.k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()) },
-            { key: 'v', title: '', render: r => <a href={r.v} target="_blank" rel="noreferrer">View</a> }]} />
+          <DataTable rows={docs} empty="No documents yet" columns={[
+            { key: 'n', title: 'Document', render: r => <a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> },
+            { key: 't', title: 'Type', render: r => DOC_NAMES[r.type] }]} />
         </Card>
       )}
       <MissingInfo me={me} reload={reload} />
@@ -140,7 +142,7 @@ export function ActionCentre() {
             <p className="muted">There are no tasks or reminders at the moment. We'll show your next steps here once they're ready. For a full summary of your tenancy, visit your <Link to={`/tenant/${me.tenant.id}/tenancy-home/overview`}>homepage</Link>.</p></>}
         </Card>
         <div>
-          <Card title="Move in countdown">{ms === 0 ? <p>You moved in on {fmtDate(me.summary?.startDate)}.</p> : <div className="countdown">{parts.map(([v, l]) => <div key={l}><b>{v}</b><small>{l}</small></div>)}</div>}</Card>
+          {me.summary?.startDate && <Card title="Move in countdown">{ms === 0 ? <p>Your tenancy started on {fmtDate(me.summary?.startDate)}.</p> : <div className="countdown">{parts.map(([v, l]) => <div key={l}><b>{v}</b><small>{l}</small></div>)}</div>}</Card>}
           <ContactCard /><FeedbackCard />
         </div>
       </div>
@@ -149,9 +151,11 @@ export function ActionCentre() {
 }
 
 const APP_STEPS = [
-  ['yourDetails', 'Confirm contact details'], ['tenancyDocuments', 'Review your draft Rental Contract'], ['tenancyGuide', 'View and sign your Tenancy Guide'],
+  ['yourDetails', 'Confirm contact details'], ['tenancyDocuments', 'Read your tenancy agreement'], ['tenancyGuide', 'Read and sign your Tenancy Guide'],
   ['metadata', 'Help us get to know you'], ['marketingPreferences', 'Confirm your marketing preferences'],
 ];
+
+const appSteps = me => APP_STEPS.filter(([k]) => me.steps.includes(k)); // the contract and guide only when the agent has added them
 
 export function ApplicationPreview() {
   const { data: me, error } = useTenant();
@@ -162,7 +166,7 @@ export function ApplicationPreview() {
       <Card className="narrow">
         <h1>Time to get started on your application</h1>
         <p>There are a few things you'll need to do to progress your tenancy application:</p>
-        <ul className="checks">{APP_STEPS.map(([k, l]) => <li key={k} className={me.status[k]?.completed ? 'done' : ''}>{l}</li>)}</ul>
+        <ul className="checks">{appSteps(me).map(([k, l]) => <li key={k} className={me.status[k]?.completed ? 'done' : ''}>{l}</li>)}</ul>
         <Button onClick={() => nav(`/tenant-application/${me.tenant.id}`)}>Get started</Button>
       </Card>
     </Page>
@@ -177,31 +181,30 @@ export function Application() {
   const [v, setV] = useState({});
   const { save, busy, error: saveError } = useSave();
   // saved answers first, then what the agent already holds
-  useEffect(() => { if (me) { const { marketingPreferences, ...steps } = me.state.application; setV({ title: 'Mr', ...me.status.yourDetails?.latestDetails, ...Object.assign({}, ...Object.values(steps)), email: me.tenant.email, phoneNumber: me.tenant.contactDetails.phone, marketing: { ...me.marketing } }); } }, [me]);
+  useEffect(() => { if (me) { const { marketingPreferences, ...steps } = me.state.application; setV({ ...me.status.yourDetails?.latestDetails, ...Object.assign({}, ...Object.values(steps)), email: me.tenant.email, phoneNumber: me.tenant.contactDetails.phone, marketing: { ...me.marketing } }); } }, [me]);
   if (!me) return loading(error);
-  const [key, label] = APP_STEPS[i];
+  const steps = appSteps(me), [key, label] = steps[i], docs = type => me.documents.filter(d => d.type === type).slice(-1).map(d => <p key={d.id}><a href={d.url} target="_blank" rel="noreferrer">Open {d.name}</a></p>);
   const set = k => e => setV({ ...v, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const next = () => save(async () => {
     await write(`application/${key}`, me.tenant.id, 'PUT', key === 'marketingPreferences' ? v.marketing : v);
-    if (i < APP_STEPS.length - 1) setI(i + 1); else nav(`/tenant-application-completed/${me.tenant.id}`);
+    if (i < steps.length - 1) setI(i + 1); else nav(`/tenant-application-completed/${me.tenant.id}`);
   });
   const inp = (k, l, type = 'text') => <label key={k}>{l}<input className="input" type={type} value={v[k] ?? ''} onChange={set(k)} /></label>;
   const chk = (k, l) => <label key={k} style={{ flexDirection: 'row', gap: 10 }}><input type="checkbox" checked={!!v[k]} onChange={set(k)} /> {l}</label>;
   const mchk = (k, l) => <label key={k} style={{ flexDirection: 'row', gap: 10 }}><input type="checkbox" checked={!!v.marketing?.[k]} onChange={e => setV({ ...v, marketing: { ...v.marketing, [k]: e.target.checked } })} /> {l}</label>;
   return (
     <Page>
-      <div className="steps">{APP_STEPS.map(([k, l], n) => <div key={k} className={n === i ? 'active' : ''}><span>{n + 1}</span>{l}</div>)}</div>
+      <div className="steps">{steps.map(([k, l], n) => <div key={k} className={n === i ? 'active' : ''}><span>{n + 1}</span>{l}</div>)}</div>
       <Card title={label}>
         <div className="form-grid">
           {key === 'yourDetails' && [
-            <label key="t">Title<select className="input" value={v.title || ''} onChange={set('title')}>{['Mr', 'Mrs', 'Ms', 'Miss', 'Mx', 'Dr'].map(o => <option key={o}>{o}</option>)}</select></label>,
+            <label key="t">Title<select className="input" value={v.title || ''} onChange={set('title')}>{['', ...TITLES].map(o => <option key={o} value={o}>{o || 'Choose title'}</option>)}</select></label>,
             inp('firstName', 'First Name'), inp('lastName', 'Last Name'), <label key="email">Email<input className="input" type="email" value={v.email ?? ''} disabled title="This is the email you sign in with. Contact your agent to change it." /></label>, inp('phoneNumber', 'Phone Number', 'tel')]}
           {key === 'tenancyDocuments' && <div style={{ gridColumn: '1/-1' }}>
-            <p>Please review your draft Rental Contract before continuing.</p>
-            {me.files?.draftContract && <p><a href={me.files.draftContract} target="_blank" rel="noreferrer">Open draft Rental Contract</a></p>}
-            {chk('reviewed', 'I have read and reviewed my draft Rental Contract')}</div>}
+            <p>Please read your tenancy agreement before continuing. You sign it later.</p>{docs('agreement')}
+            {chk('reviewed', 'I have read my tenancy agreement')}</div>}
           {key === 'tenancyGuide' && <div style={{ gridColumn: '1/-1' }}>
-            <p>The Tenancy Guide explains how your tenancy works. Type your full name to sign it.</p>{inp('signature', 'Signature (full name)')}</div>}
+            <p>The Tenancy Guide explains how your tenancy works. Type your full name to sign it.</p>{docs('guide')}{inp('signature', 'Signature (full name)')}</div>}
           {key === 'metadata' && [chk('isStudent', 'I am a student'), chk('firstTimeRenting', 'This is my first time renting'), chk('utilitiesHelp', 'I would like help setting up my utilities'),
             <label key="pt">Property type<select className="input" value={v.propertyType || ''} onChange={set('propertyType')}>{['', 'Flat', 'House', 'Studio', 'Room'].map(o => <option key={o}>{o}</option>)}</select></label>,
             inp('bedrooms', 'Bedrooms', 'number')]}
@@ -210,7 +213,7 @@ export function Application() {
         {saveError}
         <p style={{ display: 'flex', gap: 10, marginTop: 20 }}>
           {i > 0 && <Button variant="ghost" onClick={() => setI(i - 1)}>Back</Button>}
-          <Button disabled={(key === 'tenancyDocuments' && !v.reviewed) || (key === 'tenancyGuide' && !v.signature) || busy} onClick={next}>{i < APP_STEPS.length - 1 ? 'Save and continue' : 'Submit'}</Button>
+          <Button disabled={(key === 'tenancyDocuments' && !v.reviewed) || (key === 'tenancyGuide' && !v.signature) || busy} onClick={next}>{i < steps.length - 1 ? 'Save and continue' : 'Submit'}</Button>
         </p>
       </Card>
     </Page>
@@ -230,12 +233,31 @@ export function ApplicationCompleted() {
   );
 }
 
-const FINAL = [['Sign', 'complete'], ['Setup utilities', 'complete'], ['Pay', 'current'], ['Broadband', '']];
-export function FinalSteps({ active = 'Pay' }) {
-  const { data: me, error } = useTenant();
-  const nav = useNavigate();
+// The agreement: read it, then sign by typing your name
+export function SignAgreement() {
+  const { data: me, error, reload } = useTenant();
+  const [name, setName] = useState('');
+  const { save, busy, error: saveError } = useSave();
   if (!me) return loading(error);
-  const idx = FINAL.findIndex(f => f[0] === active);
+  const t = me.tenant, full = t.contactDetails.fullname, doc = me.documents.findLast(d => d.type === 'agreement'), plain = s => (s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return (
+    <Page title="Sign your tenancy agreement" sub={tAddr(me.tenancy?.address)}><Card className="narrow">
+      {doc && <p><a className="btn outline" href={doc.url} target="_blank" rel="noreferrer">Open {doc.name}</a></p>}
+      {t.allSigned ? <p><FaCheckCircle color="#5cb85c" /> You have signed this agreement{t.signedAt && ` on ${fmtDate(t.signedAt)}`}. <Link to={`/tenant/${t.id}/tenancy-home/overview`}>Go to my homepage</Link></p>
+        : !me.canSign ? <p>This agreement is not ready for your signature yet. <Link to={`/tenant/${t.id}/tenancy-home/overview`}>Go to my homepage</Link></p>
+          : <form className="form" onSubmit={e => { e.preventDefault(); save(async () => { await write('sign', t.id, 'POST', { name, fileId: doc.id }); reload(); }); }}>
+            <p>By typing your full name below you confirm that you have read the tenancy agreement and agree to its terms.</p>
+            <label>Type your full name ({full})<input className="input" required value={name} onChange={e => setName(e.target.value)} /></label>
+            {saveError}<Button type="submit" disabled={busy || plain(name) !== plain(full)}>Sign agreement</Button></form>}
+    </Card></Page>
+  );
+}
+
+export function FinalSteps({ active = 'Pay' }) {
+  const { data: offers } = useApi('/tenant/broadband');
+  const { data: me, error } = useTenant();
+  if (!me) return loading(error);
+  const FINAL = [['Sign'], ['Pay'], ...(offers?.length ? [['Broadband']] : [])], idx = FINAL.findIndex(f => f[0] === active);
   return (
     <div className="tenant-steps" style={{ marginBottom: 20 }}>
       {FINAL.map(([s], i) => <div key={s} className="tenant-step"><div><b style={{ fontWeight: i === idx ? 700 : 400 }}>{s}</b><div className="muted">{i < idx ? <><FaCheckCircle color="#5cb85c" /> Completed</> : i === idx ? <><FaClock /> In progress</> : ''}</div></div>{i < FINAL.length - 1 && <FaChevronRight />}</div>)}
@@ -247,13 +269,13 @@ export function ContractSigned() {
   const { data: me, error } = useTenant();
   const nav = useNavigate();
   if (!me) return loading(error);
-  const mim = me.moveInMonies || {};
+  const mim = me.moveInMonies || {}, home = `/tenant/${me.tenant.id}/tenancy-home/overview`;
   return (
     <Page title="Final steps">
       <Card><FinalSteps active="Pay" /></Card>
       <Card title={mim.shouldPay ? 'Pay your move in monies' : 'Nothing to pay'}>
         {mim.shouldPay ? <p>{mim.amountOutstanding > 0 && <>Amount due: <b>{gbp(mim.amountOutstanding)}</b>. </>}Payment reference: <b>{mim.openBankingDetails?.paymentReference}</b>{mim.openBankingDetails?.accountName ? <> to {mim.openBankingDetails.accountName}</> : '. Your agent will confirm the account to pay.'}</p> : <p>You have no outstanding payments.</p>}
-        <Button onClick={() => nav(`/broadband/${me.tenant.id}`)}>Next</Button>
+        <Button onClick={() => nav(home)}>Go to my homepage</Button>
       </Card>
     </Page>
   );
@@ -264,6 +286,7 @@ export function Broadband() {
   const { data: me, error } = useTenant();
   const [all, setAll] = useState(false);
   if (!offers || !me) return loading(error);
+  if (!offers.length) return <Page title="Broadband deals"><Card><p>There are no broadband deals at the moment.</p><Link to={`/tenant/${me.tenant.id}/tenancy-home/overview`}>Go to my homepage</Link></Card></Page>;
   const days = Math.ceil((new Date(me.summary?.startDate) - Date.now()) / 864e5);
   const byPrice = [...offers].sort((a, b) => a.monthlyCost.amount - b.monthlyCost.amount);
   const shown = all ? byPrice : [byPrice[0], [...offers].sort((a, b) => b.speed - a.speed)[0]].filter(Boolean);
@@ -307,7 +330,7 @@ export function ProvideGuarantor() {
         <p style={{ display: 'flex', gap: 10 }}><Button variant="outline" onClick={() => { setV(g); setEdit(true); }}>Edit</Button><Button variant="ghost" disabled={busy} onClick={remove}>Withdraw request</Button></p>
       </> : !me.tenant.guarantorName && (
         <form className="form" onSubmit={submit}>
-          <label>Title<select className="input" value={v.title || ''} onChange={e => setV({ ...v, title: e.target.value })}>{['', 'Mr', 'Mrs', 'Ms', 'Miss', 'Mx', 'Dr'].map(o => <option key={o} value={o}>{o || 'Choose title'}</option>)}</select></label>
+          <label>Title<select className="input" value={v.title || ''} onChange={e => setV({ ...v, title: e.target.value })}>{['', ...TITLES].map(o => <option key={o} value={o}>{o || 'Choose title'}</option>)}</select></label>
           {[['firstName', 'First name'], ['lastName', 'Last name'], ['email', 'Email (this should not be the same email address as the tenant)'], ['phone', 'Phone number']].map(([k, l]) =>
             <label key={k}>{l}<input className="input" required={k !== 'phone'} type={k === 'email' ? 'email' : 'text'} value={v[k] || ''} onChange={e => setV({ ...v, [k]: e.target.value })} /></label>)}
           {same && <p className="error">Your guarantor needs a different email address from yours.</p>}

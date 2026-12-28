@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import { FaHome, FaUsers, FaKey, FaHouseUser, FaIdCard, FaFire, FaUserCheck, FaShieldAlt, FaFileSignature, FaPoundSign, FaUserCog, FaStore, FaSearch, FaUsersCog } from 'react-icons/fa';
-import { base, useApi } from '../lib/api';
+import { base } from '../lib/api';
 import { useSession } from '../auth/session';
 import { AgencyLogo, useDrawer, MenuButton, NavBackdrop } from './ui';
 

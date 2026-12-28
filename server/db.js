@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const RESOURCES = ['landlords', 'tenancies', 'properties', 'applications', 'moves', 'referencing', 'agents', 'certificates', 'policies', 'claims', 'landlord_requests'];
+export const RESOURCES = ['landlords', 'tenancies', 'properties', 'applications', 'moves', 'referencing', 'agents', 'certificates', 'policies', 'claims', 'landlord_requests', 'terms', 'rent_payments'];
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(import.meta.dirname, '../data/platform'));
 
 const SCHEMA = `
@@ -28,6 +28,7 @@ function migrate(d) {
   if (!d.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'must_change')) d.exec('ALTER TABLE accounts ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0'); // has to choose a new password first
   if (!d.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'is_super')) d.exec('ALTER TABLE accounts ADD COLUMN is_super INTEGER NOT NULL DEFAULT 0; UPDATE accounts SET is_super = is_admin'); // until then every admin had these rights
   if (!d.prepare('PRAGMA table_info(branding)').all().some(c => c.name === 'details')) d.exec('ALTER TABLE branding ADD COLUMN details TEXT');
+  if (!d.prepare('PRAGMA table_info(files)').all().some(c => c.name === 'tenancy_id')) d.exec('ALTER TABLE files ADD COLUMN tenancy_id INTEGER'); // contracts and other tenancy documents
   return d;
 }
 
@@ -55,12 +56,31 @@ export const db = new Proxy({}, { get(_, k) { const d = current().db, v = d[k]; 
 const check = r => { if (!RESOURCES.includes(r)) throw Object.assign(new Error('unknown resource ' + r), { status: 404 }); return r; };
 const parse = row => row && { ...JSON.parse(row.data), id: row.id };
 
+// What the search box looks through. Every word has to be found somewhere in the record.
+const address = a => [a?.address1 ?? a?.line1, a?.address2 ?? a?.line2, a?.city ?? a?.line3, a?.postcode];
+const SEARCH = {
+  landlords: x => [x.name, x.companyName, x.email, x.phone, ...address(x.address)],
+  properties: x => address(x.address),
+  tenancies: x => [...address(x.property?.address), ...(x.detail?.tenants || []).flatMap(t => [t.contactDetails?.fullname, t.email, t.contactDetails?.phone])],
+  applications: x => [x.applicantName, x.applicantEmail, x.applicantPhoneNumber, ...address(x.propertyAddress)],
+  moves: x => [...address(x.propertyAddress), x.type?.replace('-', ' ')],
+  referencing: x => [...address(x.address), ...(x.applicants || []).flatMap(a => [a.fullName, a.email, a.phone])],
+  agents: x => [x.fullname, x.email, x.job_role],
+  certificates: x => [...address(x.address), x.certificateType?.replace(/-/g, ' ')],
+  policies: x => [...address(x.propertyAddress || x.address), x.uniqueReferenceNumber, x.provider, x.productDescription],
+  claims: x => [x.address, x.policyReference, x.status, x.notes],
+  landlord_requests: x => [x.landlord, x.address, x.status],
+  terms: x => [x.landlord, x.address, x.status],
+  rent_payments: x => [x.address, x.note],
+};
+const matches = (r, q) => { const words = String(q).toLowerCase().split(/[\s,]+/).filter(Boolean); return x => { const text = SEARCH[r](x).filter(Boolean).join(' ').toLowerCase(); return words.every(w => text.includes(w)); }; };
+
 export const repo = {
-  list(r, { q = '', limit = 25, offset = 0, where = {}, sort } = {}) {
+  list(r, { q = '', limit = 25, offset = 0, where = {}, sort, filter } = {}) {
     check(r);
     const int = (v, d) => (Number.isInteger(+v) && +v >= 0 ? +v : d); limit = int(limit, 25); offset = int(offset, 0); sort = sort && String(sort);
     const conds = []; const args = [];
-    if (q) { conds.push('data LIKE ?'); args.push(`%${q}%`); }
+    if (q || filter) { const found = q ? matches(r, q) : () => true; conds.push(`id IN (${repo.all(r).filter(x => found(x) && (!filter || filter(x))).map(x => x.id).join(',')})`); }
     for (const [k, v] of Object.entries(where)) {
       if (!/^[\w-]+(\.[\w-]+)*$/.test(k)) throw Object.assign(new Error('invalid filter ' + k), { status: 400 });
       // some captured ids are strings, others numbers: match both
@@ -95,5 +115,6 @@ export const repo = {
   remove: (r, id) => db.prepare(`DELETE FROM ${check(r)} WHERE id = ?`).run(+id).changes > 0,
   count: r => db.prepare(`SELECT count(*) c FROM ${check(r)}`).get().c,
   kvGet: k => { const row = db.prepare('SELECT data FROM kv WHERE key = ?').get(k); return row ? JSON.parse(row.data) : null; },
+  kvRemove: k => db.prepare('DELETE FROM kv WHERE key = ?').run(k),
   kvSet: (k, v) => db.prepare('INSERT OR REPLACE INTO kv (key, data) VALUES (?, ?)').run(k, JSON.stringify(v)),
 };

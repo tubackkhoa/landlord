@@ -19,7 +19,7 @@ test('agencies cannot see each other', async () => {
 });
 test('every page of a new agency loads without data', async () => {
   const b = await s.login('beta', 'bob@beta.co', 'beta-password');
-  for (const p of ['dashboard', 'session', 'kv/company', 'kv/integration', 'rent-protection/summary', 'certificates-stats', 'access-requests', 'options/agents', 'options/tenancies', 'gmail/status', 'tenancies', 'policies', 'claims', 'export/tenancies.csv']) assert.equal((await b('GET', '/api/' + p)).status, 200, p);
+  for (const p of ['dashboard', 'session', 'kv/company', 'rent', 'rent-protection/products', 'terms', 'rent-protection/summary', 'certificates-stats', 'access-requests', 'options/agents', 'options/tenancies', 'gmail/status', 'tenancies', 'policies', 'claims', 'export/tenancies.csv']) assert.equal((await b('GET', '/api/' + p)).status, 200, p);
   assert.equal((await b('GET', '/api/session')).json.company.name, 'Beta Lets');
 });
 test('changes from another subdomain are refused', async () => {

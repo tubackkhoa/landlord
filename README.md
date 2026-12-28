@@ -15,9 +15,9 @@ Each agency has three account types. Each one only sees its own pages, and any o
 
 | Account | Home page | Main features |
 |---|---|---|
-| Agent | `#/company/main/agent_home` | Dashboard, landlords, properties and certificates, tenancies, applications, referencing, utilities, rent protection, company settings, search |
-| Tenant | `#/tenant_home` | Tenancy overview and documents, action centre, application wizard, broadband offers, guarantor request, settings |
-| Landlord | `#/landlord-hub/home` | Action centre (sign rental contract), property portfolio, property detail (overview, tenancies, terms of business, utilities), insurance and certificate uploads, settings |
+| Agent | `#/company/main/agent_home` | Dashboard, landlords, properties and certificates, tenancies, applications, referencing, utilities, rent protection, terms of business, rent received, company settings, search |
+| Tenant | `#/tenant_home` | Tenancy overview and documents, action centre, application wizard, signing the agreement, broadband offers, guarantor request, settings |
+| Landlord | `#/landlord-hub/home` | Action centre (sign rental contract and terms of business), property portfolio, property detail (overview, tenancies, terms of business, utilities), insurance and certificate uploads, settings |
 
 ## Signing in
 
@@ -25,6 +25,18 @@ Each agency has three account types. Each one only sees its own pages, and any o
 - **Agents** sign in with their own username or email and password. All agents of an agency share its landlords, tenants and properties. At `/admin`, admins also manage the agents' accounts, and super admins choose the agency's admins and super admins. There is always at least one super admin. Super admins also set the site's logo, colours and layout there, under Appearance, and its contact and legal details under Site details (empty ones aren't shown). A password set by someone else, or shorter than 10 characters, must be replaced at the next sign-in. Account changes are logged for a year, and the agency's admins can see the log.
 
 To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
+
+## How a tenancy moves on
+
+1. **Draft → Sign up:** when the first email to the tenants is sent.
+2. **Sign up → Referencing:** when every tenant has finished their application in the portal.
+3. **Referencing → Final signing:** the agent decides, and uploads the tenancy agreement under Documents. Nobody can sign before that.
+4. **Final signing → Ready to execute:** when the landlords and all tenants have signed. A signed agreement can't be replaced; setting the status back clears the signatures.
+5. **Complete:** the agent executes the contract, which also adds the move in.
+
+An agent can still set any status by hand. Whether a property is occupied, a policy has expired or a tenancy is ending soon is worked out from the dates each time (`server/lifecycle.js`).
+
+Applications have a public form (`#/apply/<token>`) that agents email or copy. Rent payments, references, utility moves and rent protection are records only: no money moves, and no supplier or insurer is contacted.
 
 ## Emails to tenants
 
@@ -75,6 +87,9 @@ server/
   platform.js         Platform dashboard API (smartprop.ai only)
   admin.js            Agency admin API (accounts)
   branding.js         An agency's logo and theme (colours and layout: ../shared/theme.js)
+  lifecycle.js        What a tenancy, property or policy is today, and when a tenancy moves on by itself
+  tenancy-actions.js  Guarantor and deletion requests, rent reviews
+  apply.js            Public application form; rent.js: rent per month; products.js: rent protection products
   audit.js            Activity log of an agency's accounts
   accounts.js         Agent accounts; passwords.js hashes them and limits guesses
   oauth-relay.js      Passes Google/Facebook answers from the shared address to the right agency

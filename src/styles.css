@@ -72,7 +72,7 @@ td.empty { text-align: center; color: var(--muted); padding: 40px; }
 .reminder { display: flex; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
 .reminder b { width: 26px; font-weight: 400; font-size: 18px; }
 .reminder span { flex: 1; font-size: 17px; }
-.donut { width: 160px; height: 160px; border-radius: 50%; display: grid; place-items: center; }
+.donut { flex: none; width: 160px; height: 160px; border-radius: 50%; display: grid; place-items: center; }
 .donut > div { width: 128px; height: 128px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 34px; color: var(--navy); }
 .stat-tabs { display: flex; gap: 10px; margin: 12px 0; flex-wrap: wrap; }
 .stat-tabs button { flex: 1; min-width: 110px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px; font: inherit; cursor: pointer; text-align: left; }

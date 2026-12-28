@@ -9,7 +9,7 @@ export function SessionProvider({ children }) {
   const [session, setSession] = useState(undefined); // undefined = loading
   const typed = useRef(null);
   const refresh = useCallback(() => api('/auth/me').then(setSession, () => setSession({ role: null })), []);
-  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => { refresh(); window.addEventListener('signed-out', refresh); return () => window.removeEventListener('signed-out', refresh); }, [refresh]);
   const login = async (role, credentials) => { const s = await api('/auth/login', { method: 'POST', body: { role, ...credentials } }); typed.current = credentials?.password; setSession(s); return s; };
   const logout = async () => { await api('/auth/logout', { method: 'POST' }); setSession({ role: null }); };
   return <Ctx.Provider value={{ session, login, logout, refresh }}>{session?.user?.mustChangePassword ? <ChooseNewPassword typed={typed.current} onDone={refresh} onSignOut={logout} /> : children}</Ctx.Provider>;

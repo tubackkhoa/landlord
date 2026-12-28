@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Page, Card, Button } from '../components/ui';
-import { api, base } from '../lib/api';
+import { api, base, TITLES } from '../lib/api';
 import { follow, joinName } from '../lib/tenancy';
 
 // Mirrors the "Add new landlord" form of the original app
 const SECTIONS = [
-  ['Landlord details', [['title', 'Title', ['', 'Mr', 'Mrs', 'Ms', 'Miss', 'Dr']], ['forename', 'First name'], ['middlename', 'Middle name(s) (optional)'], ['surname', 'Last name'],
+  ['Landlord details', [['title', 'Title', ['', ...TITLES]], ['forename', 'First name'], ['middlename', 'Middle name(s) (optional)'], ['surname', 'Last name'],
     ['greeting', 'Preferred email greeting'], ['fullname', 'Full name (displayed on contracts)'], ['phone', 'Phone (optional)'], ['email', 'Email', 'email'], ['dob', 'Date of birth (optional)', 'date']]],
   ["Landlord's residential address", [['country', 'Country', ['United Kingdom', 'Other']], ['address1', 'Address line 1'], ['address2', 'Address line 2'], ['city', 'Town or city'], ['postcode', 'Postcode']]],
   ['Landlord bank details', [['accountName', 'Account name'], ['accountNumber', 'Account number'], ['sortCode', 'Sort code']]],
@@ -27,9 +27,9 @@ export default function LandlordAdd() {
     }
     setV(n);
   };
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const submit = async e => {
-    e.preventDefault(); setErr('');
+    e.preventDefault(); setErr(''); setBusy(true);
     try {
     const name = v.fullname?.trim() || autoFullname(v);
     const l = await api('/landlords', { method: 'POST', body: {
@@ -39,7 +39,7 @@ export default function LandlordAdd() {
       detail: { contactDetails: { title: v.title, forename: v.forename, middlename: v.middlename, surname: v.surname, salutation: v.greeting }, dateOfBirth: v.dob || null, bankAccount: { accountName: v.accountName, accountNumber: v.accountNumber, accountSortCode: v.sortCode } },
     } });
     nav(`${base}/landlords/${l.id}`);
-    } catch (x) { setErr(x.message); }
+    } catch (x) { setErr(x.message); setBusy(false); }
   };
   return (
     <Page title="Add new landlord">
@@ -61,7 +61,7 @@ export default function LandlordAdd() {
           </div>
         </Card>
         {err && <p className="error" role="alert">{err}</p>}
-        <div style={{ display: 'flex', gap: 10 }}><Button type="submit">Save landlord</Button><Button type="button" variant="ghost" onClick={() => nav(-1)}>Cancel</Button></div>
+        <div style={{ display: 'flex', gap: 10 }}><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save landlord'}</Button><Button type="button" variant="ghost" onClick={() => nav(-1)}>Cancel</Button></div>
       </form>
     </Page>
   );

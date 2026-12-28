@@ -1,6 +1,8 @@
 // Create/update/delete rules for every resource: validation, the nested document shapes the pages read,
 // and links between landlords <-> properties <-> tenancies (kept in sync on both sides).
+import crypto from 'node:crypto';
 import { db, repo, RESOURCES } from './db.js';
+import { agreementOf, currentTenancyIds, hasSignature, isEndingSoon, today, withOccupancy, withPolicyStatus } from './lifecycle.js';
 import { agentOf, buildTenancy } from './crud-tenancy.js';
 import { agentEmailChanged, agentRemoved } from './accounts.js';
 
@@ -8,7 +10,7 @@ const company = () => { const c = repo.kvGet('company'); return { id: c.id, name
 export const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 export const isEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e || '');
 const need = (o, fields) => { for (const [k, label] of Object.entries(fields)) if (o[k] == null || !String(o[k]).trim()) fail(400, `${label} is required`); };
-export const validDate = (v, label) => { if (v != null && v !== '' && (!/^\d{4}-\d{2}-\d{2}/.test(v) || isNaN(new Date(v)))) fail(400, `${label} is not a valid date`); return v || null; };
+export const validDate = (v, label) => { if (v != null && v !== '' && (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(v) || isNaN(new Date(v)) || new Date(v.slice(0, 10)).toISOString().slice(0, 10) !== v.slice(0, 10))) fail(400, `${label} is not a valid date`); return v || null; };
 const oneOf = (v, list, label) => { if (!list.includes(v)) fail(400, `${label} must be one of: ${list.join(', ')}`); };
 const uniq = a => [...new Set(a)];
 const idList = (v, resource, label) => {
@@ -18,9 +20,22 @@ const idList = (v, resource, label) => {
 const property = id => (/^\d+$/.test(String(id ?? '')) && repo.get('properties', id)) || fail(400, 'Choose an existing property');
 export const lineAddr = a => ({ line1: a.address1 || '', line2: a.address2 || '', line3: a.city || '', postcode: a.postcode || '', country: a.country || null, countryCode: null, countryCodeAlpha2: null });
 const shortAddress = p => [p.address.address1, p.address.address2, p.address.city, p.address.postcode].filter(Boolean).join(', ');
-const today = () => new Date().toISOString().slice(0, 10);
+export const newToken = () => crypto.randomBytes(24).toString('base64url');
 const save = (r, id, patch) => repo.update(r, id, patch);
 const where = (r, fn) => repo.all(r).filter(fn);
+
+const SERVICE_LEVELS = ['MANAGED_AND_RENT_COLLECTION', 'LET', 'RENT_COLLECTION'], FEE_FREQUENCY = ['One-off', 'Monthly', 'Yearly'];
+
+// Text fields may arrive as numbers; anything else that isn't text is refused
+const TEXT = { landlords: ['name', 'email', 'phone', 'companyName'], applications: ['applicantName', 'applicantEmail', 'applicantPhoneNumber'], agents: ['fullname', 'email', 'job_role'], claims: ['notes'], terms: ['managementFee', 'text'], rent_payments: ['note', 'month'], tenancies: ['depositProvider'], policies: ['coverStartDate', 'coverEndDate'] };
+function checkTypes(r, b) {
+  const plain = (o, keys, name = k => k) => { for (const k of keys) if (typeof o[k] === 'number') o[k] = String(o[k]); else if (o[k] != null && typeof o[k] !== 'string') fail(400, `${name(k)} must be text`); };
+  const object = (o, k) => { if (o[k] == null) delete o[k]; else if (typeof o[k] !== 'object' || Array.isArray(o[k])) fail(400, `${k} must be an object`); return o[k]; };
+  plain(b, TEXT[r] || []);
+  const a = object(b, 'address'), d = object(b, 'detail'); if (a) plain(a, Object.keys(a));
+  if (d) for (const k of ['contactDetails', 'bankAccount', 'propertyService']) { const x = object(d, k); if (x && k === 'bankAccount') plain(x, ['accountName', 'accountNumber', 'accountSortCode']); }
+  return b;
+}
 
 function splitName(name) { const p = name.trim().split(/\s+/); return { forename: p[0], middlename: p.slice(1, -1).join(' '), surname: p.length > 1 ? p.at(-1) : '' }; }
 
@@ -47,7 +62,7 @@ const RULES = {
     },
     remove(l) {
       for (const p of where('properties', p => p.landlordIds?.includes(l.id))) linkLandlord(p.id, l.id, false);
-      for (const r of where('landlord_requests', r => r.landlordId === l.id)) repo.remove('landlord_requests', r.id);
+      for (const r of ['landlord_requests', 'terms']) for (const x of where(r, x => x.landlordId === l.id)) repo.remove(r, x.id);
     },
   },
 
@@ -58,7 +73,7 @@ const RULES = {
       const n = { archived: false, serviceLevel: 'LET', licence: null, policies: [], ...prev, ...b, address,
         landlordIds: b.landlordIds ? idList(b.landlordIds, 'landlords', 'Landlords') : prev?.landlordIds || [],
         tenancyIds: prev?.tenancyIds || [], currentTenancies: prev?.currentTenancies || [] }; // derived from tenancies
-      oneOf(n.serviceLevel, ['MANAGED_AND_RENT_COLLECTION', 'LET', 'RENT_COLLECTION'], 'Service level');
+      oneOf(n.serviceLevel, SERVICE_LEVELS, 'Service level');
       n.detail = { files: [], bedrooms: -1, furnishing: null, isHmo: false, facilities: [], propertyRegistrationStatus: 'window_not_open', companyId: company().id, ...prev?.detail, ...b.detail, ...address,
         propertyService: { mpan: null, mprn: null, billResponsibility: 'tenant', ...prev?.detail?.propertyService, ...b.detail?.propertyService }, managementServiceLevel: n.serviceLevel, archived: n.archived };
       return n;
@@ -74,7 +89,7 @@ const RULES = {
         for (const c of where('certificates', c => c.propertyId === n.id)) save('certificates', c.id, { address: { ...n.address } });
         for (const r of ['moves', 'applications']) for (const x of where(r, x => +x.propertyId === n.id)) save(r, x.id, { propertyAddress: a });
         for (const x of where('policies', x => x.propertyId === n.id)) save('policies', x.id, { propertyAddress: a, address: a, propertyArchived: n.archived });
-        for (const r of ['claims', 'landlord_requests']) for (const x of where(r, x => x.propertyId === n.id)) save(r, x.id, { address: shortAddress(n) });
+        for (const r of ['claims', 'landlord_requests', 'terms', 'rent_payments']) for (const x of where(r, x => x.propertyId === n.id)) save(r, x.id, { address: shortAddress(n) });
       }
     },
     remove(p) {
@@ -83,21 +98,26 @@ const RULES = {
       if (where('policies', x => x.propertyId === p.id && x.policyStatus === 'approved').length) fail(409, 'This property has an active rent protection policy. Cancel it first, or archive the property.');
       for (const id of p.landlordIds || []) linkProperty(id, p.id, false);
       for (const f of p.detail?.files || []) db.prepare('DELETE FROM files WHERE id = ? AND property_id = ?').run(+f.fileId || 0, p.id);
-      for (const r of ['certificates', 'moves', 'applications', 'claims', 'landlord_requests', 'policies']) for (const x of where(r, x => +x.propertyId === p.id)) repo.remove(r, x.id);
+      for (const r of ['certificates', 'moves', 'applications', 'claims', 'landlord_requests', 'terms', 'policies']) for (const x of where(r, x => +x.propertyId === p.id)) repo.remove(r, x.id);
     },
   },
 
   tenancies: {
     build: (b, prev, ctx) => buildTenancy(b, prev, property(b.propertyId ?? prev?.property.id), ctx.user),
-    after(n, prev) {
+    after(n, prev, ctx) {
       if (prev && prev.property.id !== n.property.id) linkTenancy(prev.property.id, n.id, false);
       const end = n.tenancy.tenancyEndDate || n.tenancy.endDate;
       linkTenancy(n.property.id, n.id, true, n.tenancy.stage === 6 && !(end && end.slice(0, 10) < today()));
+      // executing the contract of a new tenancy adds the move in
+      if (prev && prev.tenancy.stage !== 6 && n.tenancy.stage === 6 && !n.tenancy.isRenewal && !where('moves', m => +m.tenancyId === n.id && m.type === 'move-in').length) create('moves', { type: 'move-in', propertyId: n.property.id, tenancyId: n.id, moveDate: n.tenancy.startDate }, ctx);
     },
     remove(t) {
       linkTenancy(t.property.id, t.id, false);
       for (const m of where('moves', m => +m.tenancyId === t.id)) repo.remove('moves', m.id);
       for (const x of where('policies', x => +x.tenancyId === t.id)) save('policies', x.id, { tenancyId: null });
+      for (const x of where('rent_payments', x => x.tenancyId === t.id)) repo.remove('rent_payments', x.id);
+      for (const x of t.detail?.tenants || []) repo.kvRemove(`tenant_state:${x.id}`);
+      db.prepare('DELETE FROM files WHERE tenancy_id = ?').run(t.id);
     },
   },
 
@@ -122,7 +142,7 @@ const RULES = {
       const n = { agentEmail: ctx.user?.email || null, applicantAddress: {}, applicantPhoneNumber: '', dateFormSent: new Date().toISOString(), applicationIsComplete: false, status: 'active', analysis: { score: null, status: 'unscored' }, ...prev, ...b };
       need(n, { applicantName: 'Applicant name', applicantEmail: 'Applicant email' }); if (!isEmail(n.applicantEmail)) fail(400, 'Applicant email is not valid');
       oneOf(n.status, ['active', 'archived'], 'Status'); validDate(n.dateFormSent, 'Date sent');
-      const p = property(n.propertyId); return { ...n, propertyId: p.id, propertyAddress: lineAddr(p.address) };
+      const p = property(n.propertyId); return { ...n, token: prev?.token || newToken(), propertyId: p.id, propertyAddress: lineAddr(p.address) }; // the token opens the public form (apply.js)
     },
   },
 
@@ -156,7 +176,7 @@ const RULES = {
       const p = property(n.propertyId); const a = lineAddr(p.address);
       return { ...n, propertyId: p.id, address: a, propertyAddress: a, propertyArchived: !!p.archived };
     },
-    after(n, prev) { if (!prev) save('policies', n.id, { policyId: n.id, uniqueReferenceNumber: `GL-RPI${n.id}` }); },
+    after(n, prev) { if (!prev) save('policies', n.id, { policyId: n.id, uniqueReferenceNumber: `RPI${n.id}` }); },
     remove(x) { const c = where('claims', c => c.policyId === x.id).length; if (c) fail(409, `This policy has ${c} claim${c === 1 ? '' : 's'}. Delete ${c === 1 ? 'it' : 'them'} first.`); },
   },
 
@@ -189,15 +209,40 @@ const RULES = {
       return n;
     },
     after(n, prev, ctx) { if (!prev) save('agents', n.id, { agent_id: String(n.id), user_id: String(n.id) }); else agentEmailChanged(n.id, n.email, ctx.user); },
-    remove(a, ctx) { if (a.id === ctx.user?.id || String(a.user_id) === String(ctx.user?.id)) fail(409, 'You cannot delete your own user'); agentRemoved(a.id, ctx.user); },
+    remove(a, ctx) { if (ctx.user?.agentId === a.id) fail(409, 'You cannot delete your own user'); agentRemoved(a.id, ctx.user); },
   },
 
   referencing: {
     build(b, prev) {
       const n = { outcome: null, tenancyType: 'AST', repositStatus: null, tab: 'open', ...prev, ...b };
-      if (!Array.isArray(n.applicants) || !n.applicants.length || n.applicants.some(a => !a?.fullName)) fail(400, 'At least one applicant with a full name is required');
+      if (b.propertyId) n.address = { ...property(b.propertyId).address };
+      if (!Array.isArray(n.applicants) || !n.applicants.length || n.applicants.some(a => typeof a?.fullName !== 'string' || !a.fullName.trim())) fail(400, 'At least one applicant with a full name is required');
+      n.applicants = n.applicants.map((a, i) => ({ id: `${Date.now()}${i}`, email: '', phone: '', outcome: 'Pending Submission', sections: null, ...a }));
+      n.outcome = n.outcome || null; oneOf(n.outcome, [null, 'accepted', 'declined'], 'Decision'); n.tab = n.outcome ? 'accepted' : 'open'; oneOf(n.tenancyType, ['AST', 'ASSURED'], 'Tenancy type');
       if (!n.address?.address1) fail(400, 'Address is required'); validDate(n.moveInDate, 'Move in date');
       return n;
+    },
+  },
+
+  // Terms of Business between the agency and a landlord. The landlord signs them in the landlord hub (routes/landlord.js).
+  terms: {
+    build(b, prev, ctx) {
+      if (prev?.status === 'signed') fail(409, 'These terms are signed and can no longer be changed. Add new ones instead.');
+      const n = { serviceLevel: 'LET', managementFee: '', feeFrequency: 'Monthly', text: '', ...prev, ...b };
+      const l = (/^\d+$/.test(String(n.landlordId ?? '')) && repo.get('landlords', n.landlordId)) || fail(400, 'Choose an existing landlord'), p = property(n.propertyId);
+      if (!p.landlordIds?.includes(l.id)) fail(400, `${l.name} is not a landlord of this property`);
+      need(n, { managementFee: 'Fee', text: 'Terms' }); oneOf(n.serviceLevel, SERVICE_LEVELS, 'Service level'); oneOf(n.feeFrequency, FEE_FREQUENCY, 'Fee frequency');
+      return { ...n, landlordId: l.id, propertyId: p.id, landlord: l.name, address: shortAddress(p), status: 'sent', version: (prev?.version || 0) + 1, signedAt: null, signedBy: null, createdAt: prev?.createdAt || new Date().toISOString(), createdBy: prev?.createdBy || ctx.user?.name || 'Agent' };
+    },
+  },
+
+  // Rent received. What is due each month comes from the tenancies (rent.js).
+  rent_payments: {
+    build(b, prev, ctx) {
+      const n = { note: '', ...prev, ...b }, t = (/^\d+$/.test(String(n.tenancyId ?? '')) && repo.get('tenancies', n.tenancyId)) || fail(400, 'Choose an existing tenancy');
+      need(n, { date: 'Date' }); n.date = validDate(n.date, 'Date').slice(0, 10); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(n.month || '')) fail(400, 'Month is not valid');
+      if (!(+n.amount > 0)) fail(400, 'Amount must be more than 0');
+      return { ...n, amount: Math.round(n.amount * 100) / 100, tenancyId: t.id, propertyId: t.property.id, address: shortAddress(t.property), recordedBy: prev?.recordedBy || ctx.user?.name || 'Agent' };
     },
   },
 };
@@ -219,7 +264,7 @@ const checkBody = b => { if (!b || typeof b !== 'object' || Array.isArray(b) || 
 export function create(r, body, ctx = {}) {
   check(r); const { id: wanted, ...b } = checkBody(body);
   if (wanted != null && repo.get(r, checkId(wanted))) fail(409, `${r} ${wanted} already exists`);
-  const n = { ...RULES[r].build(b, null, ctx), id: wanted != null ? +wanted : repo.nextId(r) };
+  const n = { ...RULES[r].build(checkTypes(r, b), null, ctx), id: wanted != null ? +wanted : repo.nextId(r) };
   if (r === 'tenancies') { n.tenancy.id = n.id; n.detail.main.id = n.id; }
   repo.create(r, n); RULES[r].after?.(n, null, ctx);
   return repo.get(r, n.id);
@@ -227,7 +272,7 @@ export function create(r, body, ctx = {}) {
 export function update(r, id, body, ctx = {}) {
   const prev = repo.get(check(r), checkId(id)); if (!prev) fail(404, 'not found');
   const { id: _, ...b } = checkBody(body);
-  const n = { ...RULES[r].build(b, prev, ctx), id: prev.id };
+  const n = { ...RULES[r].build(checkTypes(r, b), prev, ctx), id: prev.id };
   save(r, prev.id, n); RULES[r].after?.(n, prev, ctx);
   return repo.get(r, prev.id);
 }
@@ -247,14 +292,22 @@ const setCertificate = (propertyId, certificateType, certificateExpiresAt) => {
   c ? save('certificates', c.id, { certificateExpiresAt, landlordUpload: undefined }) : create('certificates', { propertyId, certificateType, certificateExpiresAt });
 };
 const latestExpiry = (files, type) => files.findLast(f => f.fileType === type)?.expiresAt || null;
-function addDocument(propertyId, b) {
+function storeFile(b, { propertyId = null, tenancyId = null }) {
+  const fileName = String(b.fileName).trim().slice(0, 200), mime = MIME[fileName.split('.').pop().toLowerCase()] || fail(400, 'Upload a PDF, image or Word document');
+  const content = Buffer.from(String(b.data).replace(/^data:[^,]*,/, ''), 'base64'); if (!content.length) fail(400, 'The file is empty');
+  if (content.length > 10e6) fail(400, 'Files can be up to 10 MB');
+  const fileId = repo.nextId('files', Math.max(0, ...where('properties', () => true).flatMap(x => (x.detail?.files || []).map(f => +f.fileId || 0))));
+  db.prepare('INSERT INTO files (id, property_id, tenancy_id, name, mime, content) VALUES (?, ?, ?, ?, ?, ?)').run(fileId, propertyId, tenancyId, fileName, mime, content);
+  return { fileName, fileUrl: `/api/files/${fileId}`, fileId };
+}
+export function sendFile(res, id) {
+  const f = db.prepare('SELECT * FROM files WHERE id = ?').get(checkId(id)); if (!f) fail(404, 'not found');
+  res.setHeader('x-content-type-options', 'nosniff'); res.attachment(f.name); res.type(f.mime); res.send(Buffer.from(f.content));
+}
+export function addDocument(propertyId, b) {
   const p = docsProperty(propertyId); checkBody(b); oneOf(b.fileType, DOC_TYPES, 'Document type'); need(b, { fileName: 'File', data: 'File' });
   const expiresAt = validDate(b.expiresAt, 'Expiry date'); if (b.fileType !== 'other' && !expiresAt) fail(400, 'Certificates need an expiry date');
-  const mime = MIME[b.fileName.split('.').pop().toLowerCase()] || fail(400, 'Upload a PDF, image or Word document');
-  const content = Buffer.from(String(b.data).replace(/^data:[^,]*,/, ''), 'base64'); if (!content.length) fail(400, 'The file is empty');
-  const fileId = repo.nextId('files', Math.max(0, ...where('properties', () => true).flatMap(x => (x.detail?.files || []).map(f => +f.fileId || 0))));
-  db.prepare('INSERT INTO files (id, property_id, name, mime, content) VALUES (?, ?, ?, ?, ?)').run(fileId, p.id, b.fileName, mime, content);
-  const file = { fileType: b.fileType, fileName: b.fileName, fileUrl: `/api/files/${fileId}`, fileId, documentName: b.documentName || null, expiresAt, fileData: null };
+  const file = { fileType: b.fileType, ...storeFile(b, { propertyId: p.id }), documentName: b.documentName || null, expiresAt, fileData: null };
   save('properties', p.id, { detail: { ...p.detail, files: [...(p.detail?.files || []), file] } });
   setCertificate(p.id, b.fileType, expiresAt);
   return file;
@@ -267,11 +320,29 @@ function editDocument(propertyId, fileId, b) {
   for (const t of uniq([old.fileType, next.fileType])) if (t.endsWith('certificate')) setCertificate(p.id, t, latestExpiry(files, t));
   return next;
 }
-function removeDocument(propertyId, fileId) {
+export function removeDocument(propertyId, fileId) {
   const p = docsProperty(propertyId); const all = p.detail?.files || []; const f = all.find(f => String(f.fileId) === String(fileId)) || fail(404, 'not found');
   const files = all.filter(x => x !== f); save('properties', p.id, { detail: { ...p.detail, files } });
   db.prepare('DELETE FROM files WHERE id = ? AND property_id = ?').run(+f.fileId || 0, p.id);
   if (f.fileType.endsWith('certificate')) setCertificate(p.id, f.fileType, latestExpiry(files, f.fileType));
+  return { ok: true };
+}
+
+// ---- Tenancy documents (detail.files): the agreement that everyone signs, the tenancy guide, and others. Tenants see all of them, landlords the agreement ----
+const TENANCY_DOCS = ['agreement', 'guide', 'other'];
+const docsTenancy = id => repo.get('tenancies', checkId(id)) || fail(404, 'not found');
+const saveTenancyFiles = (t, files) => save('tenancies', t.id, { detail: { ...t.detail, files } });
+const keepSigned = t => { if (agreementOf(t) && hasSignature(t)) fail(409, 'People have already signed this agreement. To replace it, first set the status back to Referencing, which clears the signatures.'); };
+function addTenancyDocument(id, b, user) {
+  const t = docsTenancy(id); checkBody(b); oneOf(b.type, TENANCY_DOCS, 'Document type'); need(b, { fileName: 'File', data: 'File' });
+  if (b.type === 'agreement') keepSigned(t);
+  const file = { type: b.type, ...storeFile(b, { tenancyId: t.id }), addedAt: new Date().toISOString(), addedBy: user?.name || 'Agent' };
+  saveTenancyFiles(t, [...(t.detail?.files || []), file]); return file;
+}
+function removeTenancyDocument(id, fileId) {
+  const t = docsTenancy(id), all = t.detail?.files || [], f = all.find(f => String(f.fileId) === String(fileId)) || fail(404, 'not found');
+  if (f === agreementOf(t)) keepSigned(t);
+  saveTenancyFiles(t, all.filter(x => x !== f)); db.prepare('DELETE FROM files WHERE id = ? AND tenancy_id = ?').run(f.fileId, t.id);
   return { ok: true };
 }
 
@@ -284,6 +355,12 @@ export const tx = fn => (req, res) => {
   res.status(req.method === 'POST' ? 201 : 200).json(out);
 };
 
+// Facts that depend on today's date are worked out when a record is read
+const SHOW = { properties: withOccupancy, policies: withPolicyStatus };
+const VIEWS = { tenancies: { open: () => t => t.tenancy.stage !== 6, current: () => { const ids = currentTenancyIds(); return t => ids.has(t.id); }, ending: () => isEndingSoon } }; // ?view=
+export const inUse = () => { const archived = new Set(repo.all('properties').filter(p => p.archived).map(p => p.id)); return x => !archived.has(x.propertyId); };
+const ALWAYS = { certificates: inUse };
+
 export function crudRoutes(app) {
   // small id + label lists for pickers
   app.get('/api/options/properties', (req, res) => res.json(repo.all('properties').map(p => ({ id: p.id, label: shortAddress(p), archived: !!p.archived })).sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true }))));
@@ -294,13 +371,18 @@ export function crudRoutes(app) {
   app.post('/api/properties/:id/documents', tx(req => addDocument(req.params.id, req.body)));
   app.put('/api/properties/:id/documents/:fileId', tx(req => editDocument(req.params.id, req.params.fileId, checkBody(req.body))));
   app.delete('/api/properties/:id/documents/:fileId', tx(req => removeDocument(req.params.id, req.params.fileId)));
+  app.post('/api/tenancies/:id/documents', tx((req, ctx) => addTenancyDocument(req.params.id, req.body, ctx.user)));
+  app.delete('/api/tenancies/:id/documents/:fileId', tx(req => removeTenancyDocument(req.params.id, req.params.fileId)));
   app.get('/api/files/:id', (req, res) => {
-    const f = db.prepare('SELECT * FROM files WHERE id = ?').get(checkId(req.params.id)); if (!f) fail(404, 'not found');
-    res.setHeader('x-content-type-options', 'nosniff'); res.attachment(f.name); res.type(f.mime); res.send(Buffer.from(f.content));
+    sendFile(res, req.params.id);
   });
 
-  app.get('/api/:resource', (req, res) => { const { q, limit, offset, sort, ...where } = req.query; res.json(repo.list(req.params.resource, { q, limit, offset, sort, where })); });
-  app.get('/api/:resource/:id', (req, res) => res.json(repo.get(check(req.params.resource), checkId(req.params.id)) || fail(404, 'not found')));
+  app.get('/api/:resource', (req, res) => {
+    const { q, limit, offset, sort, view, ...where } = req.query, r = check(req.params.resource), show = SHOW[r] || (x => x);
+    const list = repo.list(r, { q, limit, offset, sort, where, filter: view ? (VIEWS[r]?.[view] || fail(400, 'unknown view'))() : ALWAYS[r]?.() });
+    res.json({ ...list, results: list.results.map(show) });
+  });
+  app.get('/api/:resource/:id', (req, res) => { const r = check(req.params.resource), row = repo.get(r, checkId(req.params.id)) || fail(404, 'not found'); res.json(SHOW[r]?.(row) ?? row); });
   app.post('/api/:resource', tx((req, ctx) => create(req.params.resource, req.body, ctx)));
   app.put('/api/:resource/:id', tx((req, ctx) => update(req.params.resource, req.params.id, req.body, ctx)));
   app.delete('/api/:resource/:id', tx((req, ctx) => remove(req.params.resource, req.params.id, ctx)));

@@ -8,7 +8,13 @@ import { platformApp } from './platform.js';
 import { branding, sendLogo } from './branding.js';
 import { adminRoutes } from './admin.js';
 import { authMiddleware, authRoutes, requireRole } from './auth.js';
-import { crudRoutes, CLAIM_STATUS } from './crud.js';
+import { applicationRoutes, publicForm } from './apply.js';
+import { crudRoutes, CLAIM_STATUS, inUse, isEmail, tx } from './crud.js';
+import { coverage, insuranceOf, isActivePolicy, isEndingSoon, withOccupancy, withPolicyStatus } from './lifecycle.js';
+import { log } from './audit.js';
+import { productRoutes } from './products.js';
+import { rentRoutes } from './rent.js';
+import { portalOf, tenancyActions, tenantRequests } from './tenancy-actions.js';
 import { accessRoutes } from './access.js';
 import { mailRoutes } from './mail.js';
 import tenantRoutes from './routes/tenant.js';
@@ -43,6 +49,7 @@ const smallBody = express.json({ limit: '100kb' }), uploadBody = express.json({ 
 app.use((req, res, next) => (req.role ? uploadBody : smallBody)(req, res, next));
 app.use(asAgency); // again, because reading the body can lose it
 authRoutes(app);
+publicForm(app);
 app.use('/api/tenant', requireRole('tenant'), tenantRoutes);
 app.use('/api/landlord', requireRole('landlord'), landlordRoutes);
 // everything below is the agent (company) API: other account types get 403
@@ -55,23 +62,36 @@ app.get('/api/session', (req, res) => {
   const { name, email, firstName } = req.user, c = repo.kvGet('company') || {};
   res.json({ userRoleGroup: req.user.isAdmin ? 'Agency admin' : 'Agent', user: { fullname: name, forename: firstName, email }, company: { id: c.id, name: c.name } });
 });
-app.get('/api/kv/:key', (req, res) => res.json(repo.kvGet(req.params.key)));
-app.put('/api/kv/company', (req, res) => {
-  const pick = Object.fromEntries(Object.entries(req.body || {}).filter(([k]) => ['name', 'registeredName', 'phone', 'email', 'tenancyContactEmail', 'address', 'bankAccount'].includes(k)));
-  const cur = repo.kvGet('company') || {}; if ('name' in pick && !pick.name?.trim()) return res.status(400).json({ error: 'Company name is required' });
-  repo.kvSet('company', { ...cur, ...pick, address: { ...cur.address, ...pick.address }, bankAccount: { ...cur.bankAccount, ...pick.bankAccount } }); res.json(repo.kvGet('company'));
-});
+app.get('/api/kv/company', (req, res) => res.json(repo.kvGet('company')));
+// Company profile: its name is on every email, and the bank account is where rent goes, so only admins change it
+const bad = message => { throw Object.assign(new Error(message), { status: 400 }); };
+const texts = (o, labels) => {
+  if (o == null || typeof o !== 'object' || Array.isArray(o)) bad('Send an object');
+  return Object.fromEntries(Object.entries(labels).filter(([k]) => k in o).map(([k, label]) => { const v = o[k]; if (v != null && typeof v !== 'string') bad(`${label} must be text`); const s = (v || '').trim(); if (s.length > 200) bad(`${label} is too long`); return [k, s]; }));
+};
+app.put('/api/kv/company', tx((req, ctx) => {
+  if (!req.user.isAdmin) throw Object.assign(new Error('Only an agency admin can change the company details'), { status: 403 });
+  const b = req.body || {}, cur = repo.kvGet('company') || {};
+  const own = texts(b, { name: 'Company name', registeredName: 'Registered company name', phone: 'Phone number', email: 'Email', tenancyContactEmail: 'Tenancy contact email', scottishRegistrationNumber: 'Registration number (Scotland)', welshRegistrationNumber: 'Registration number (Wales)' });
+  if (own.name === '') bad('Company name is required');
+  for (const k of ['email', 'tenancyContactEmail']) if (own[k] && !isEmail(own[k])) bad('Email is not valid');
+  const address = 'address' in b ? texts(b.address, { line1: 'Address line 1', line2: 'Address line 2', line3: 'Town or city', postcode: 'Postcode' }) : {}, bankAccount = 'bankAccount' in b ? texts(b.bankAccount, { accountName: 'Bank account name', accountNumber: 'Bank account number', accountSortCode: 'Sort code' }) : {};
+  repo.kvSet('company', { ...cur, ...own, address: { ...cur.address, ...address }, bankAccount: { ...cur.bankAccount, ...bankAccount } });
+  const bank = Object.keys(bankAccount).some(k => bankAccount[k] !== (cur.bankAccount?.[k] || ''));
+  log(ctx.user, bank ? 'changed the client bank account' : 'changed the company details'); return repo.kvGet('company');
+}));
 
 app.get('/api/dashboard', (req, res) => {
   const ts = repo.all('tenancies').sort((a, b) => a.tenancy.startDate.localeCompare(b.tenancy.startDate));
   const open = ts.filter(t => t.tenancy.stage !== 6); // 6 = complete
   const byStage = (...s) => open.filter(t => s.includes(t.tenancy.stage));
-  const in60 = Date.now() + 60 * 864e5, certs = certStats();
+  const certs = certStats();
   const renewals = open.filter(t => t.tenancy.isRenewal).length;
   res.json({
-    statistics: repo.kvGet('statistics'),
+    coverage: coverage(), unsignedTerms: repo.all('terms').filter(x => x.status !== 'signed').length, requests: tenantRequests(),
+    unpaidMoveIns: open.filter(t => t.detail?.['move-in-monies/summary']?.outstandingBalance?.amount > 0).length,
     certStats: { expiredCertificatesCount: certs.expired || 0, expiringCertificatesCount: certs.expiring || 0 },
-    endingSoon: ts.filter(t => t.tenancy.tenancyEndDate && new Date(t.tenancy.tenancyEndDate) <= in60 && new Date(t.tenancy.tenancyEndDate) >= Date.now()).length,
+    endingSoon: ts.filter(isEndingSoon).length,
     counts: { all: open.length, renewals, nonRenewals: open.length - renewals },
     stages: { drafts: byStage(1), signup: byStage(2), referencing: byStage(3, 4), finalSigning: byStage(5, 7),
       guarantors: ts.filter(t => (t.tenancy.tenants || []).some(x => x.needsGuarantor && (x.guarantor ? x.guarantor.stage <= 3 : t.tenancy.stage !== 6))) },
@@ -84,13 +104,14 @@ app.get('/api/properties/:id/full', (req, res) => {
   const p = repo.get('properties', req.params.id);
   if (!p) return res.status(404).json({ error: 'not found' });
   res.json({
-    ...p,
+    ...withOccupancy(p), insurance: insuranceOf(p.id),
     landlords: repo.getMany('landlords', p.landlordIds),
     tenancies: repo.getMany('tenancies', p.tenancyIds),
     moves: repo.all('moves').filter(m => +m.propertyId === p.id).sort((a, b) => b.moveDate.localeCompare(a.moveDate)),
     applications: repo.all('applications').filter(a => a.propertyId === p.id),
     certificates: repo.all('certificates').filter(c => c.propertyId === p.id),
-    rpPolicies: repo.all('policies').filter(x => x.propertyId === p.id),
+    rpPolicies: repo.all('policies').filter(x => x.propertyId === p.id).map(withPolicyStatus),
+    terms: repo.all('terms').filter(x => x.propertyId === p.id),
   });
 });
 app.get('/api/landlords/:id/full', (req, res) => {
@@ -102,32 +123,26 @@ app.get('/api/tenancies/:id/full', (req, res) => {
   const t = repo.get('tenancies', req.params.id);
   if (!t) return res.status(404).json({ error: 'not found' });
   const prop = repo.get('properties', t.property.id);
-  res.json({ ...t, propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
+  const covered = repo.all('policies').some(x => isActivePolicy(x) && (x.tenancyId ? +x.tenancyId === t.id : x.propertyId === t.property.id));
+  res.json({ ...t, covered, portal: portalOf(t), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
 });
 
 app.get('/api/rent-protection/summary', (req, res) => {
-  const props = repo.all('properties').filter(p => !p.archived);
-  const covered = new Set(repo.all('policies').filter(x => x.policyStatus === 'approved').map(x => x.propertyId));
-  // prefer the platform's own figure (its denominator isn't derivable from captured data)
-  res.json({ coverage: repo.kvGet('statistics')?.rpiActiveInsurancePercentage ?? (props.length ? (100 * props.filter(p => covered.has(p.id)).length / props.length) : 0),
-    statuses: repo.all('policies').reduce((a, x) => ({ ...a, [x.policyStatus]: (a[x.policyStatus] || 0) + 1 }), {}),
-    claims: repo.count('claims'), claimStatuses: Object.fromEntries(CLAIM_STATUS.map(k => [k, repo.all('claims').filter(c => c.status === k).length])), products: repo.kvGet('landlord_products') || [] });
+  res.json({ coverage: coverage(),
+    statuses: repo.all('policies').map(withPolicyStatus).reduce((a, x) => ({ ...a, [x.policyStatus]: (a[x.policyStatus] || 0) + 1 }), {}),
+    claims: repo.count('claims'), claimStatuses: Object.fromEntries(CLAIM_STATUS.map(k => [k, repo.all('claims').filter(c => c.status === k).length])) });
 });
 function certStats() {
-  const now = Date.now(), in30 = now + 30 * 864e5; const all = repo.all('certificates');
-  const st = c => !c.certificateExpiresAt ? 'missing' : new Date(c.certificateExpiresAt) < now ? 'expired' : new Date(c.certificateExpiresAt) < in30 ? 'expiring' : 'ok';
+  const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), now = day(0), in30 = day(30), all = repo.all('certificates').filter(inUse()); // valid until the end of the last day
+  const st = c => { const d = (c.certificateExpiresAt || '').slice(0, 10); return !d ? 'missing' : d < now ? 'expired' : d < in30 ? 'expiring' : 'ok'; };
   const c = all.reduce((a, x) => ({ ...a, [st(x)]: (a[st(x)] || 0) + 1 }), {});
   return { ...c, propertiesMissing: new Set(all.filter(x => st(x) === 'missing').map(x => x.propertyId)).size };
 }
 app.get('/api/certificates-stats', (req, res) => res.json(certStats()));
-// Landlord price per rent protection product (pounds, empty = not set)
-app.put('/api/rent-protection/products/:i/price', (req, res) => {
-  const list = repo.kvGet('landlord_products') || [], p = list[req.params.i], v = req.body?.price;
-  if (!p) return res.status(404).json({ error: 'not found' });
-  if (v !== '' && v != null && !(+v >= 0)) return res.status(400).json({ error: 'Price must be a number' });
-  p.price = v === '' || v == null ? null : { currency: 'GBP', amount: Math.round(v * 100) };
-  repo.kvSet('landlord_products', list); res.json(p);
-});
+productRoutes(app);
+rentRoutes(app);
+tenancyActions(app);
+applicationRoutes(app);
 const sendCsv = (res, name, rows) => {
   const cell = v => { v = String(v ?? ''); if (/^[=+@\-]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; }; // ' stops spreadsheets running text as a formula
   res.setHeader('content-type', 'text/csv; charset=utf-8'); res.setHeader('content-disposition', `attachment; filename=${name}`); res.send(rows.map(r => r.map(cell).join(',')).join('\n'));
@@ -136,7 +151,7 @@ app.get('/api/export/claims.csv', (req, res) => sendCsv(res, 'claims.csv', [['cl
   ...repo.all('claims').map(c => [c.id, c.policyReference, c.address, c.date, c.status, c.rentSchedule, c.amount, c.notes])]));
 // CSV export of tenancy + property data (Manage branch > Export data)
 app.get('/api/export/tenancies.csv', (req, res) => {
-  const rows = repo.all('tenancies').map(t => [t.id, t.tenancy.type, t.tenancy.startDate, t.tenancy.endDate || '', t.tenancy.stage, Object.values(t.property.address).filter(Boolean).join(' '),
+  const rows = repo.all('tenancies').map(t => [t.id, t.tenancy.type, t.tenancy.startDate, t.tenancy.tenancyEndDate || t.tenancy.endDate || '', t.tenancy.stage, Object.values(t.property.address).filter(Boolean).join(' '),
     (t.detail?.tenants || []).map(x => x.contactDetails?.fullname).join('; '), (t.detail?.main?.monthlyRentalAmount?.amount ?? 0) / 100]);
   sendCsv(res, 'tenancies.csv', [['tenancy_id', 'type', 'start', 'end', 'stage', 'property', 'tenants', 'monthly_rent'], ...rows]);
 });
@@ -147,6 +162,9 @@ mailRoutes(app);
 crudRoutes(app);
 
 app.use((req, res) => res.status(404).json({ error: 'not found' }));
-app.use((err, req, res, next) => res.status(err.status || 500).json({ error: err.message }));
+app.use((err, req, res, next) => {
+  if (!err.status) console.error(req.method, req.path, err); // a bug: details go to the log, not to the visitor
+  res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong. Please try again.' });
+});
 const PORT = process.env.PORT || 3001; // production also sets HOST=127.0.0.1, so only the proxy can reach the app
 app.listen(PORT, process.env.HOST, () => console.log('listening on port ' + PORT));

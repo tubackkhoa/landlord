@@ -13,7 +13,10 @@ import { RentProtectionDashboard, Policies, LandlordRequests, Claims, AddRentPro
 import LandlordAdd from './pages/LandlordAdd';
 import { Tenancies, TenancyDetail } from './pages/Tenancies';
 import { Applications, Utilities, Referencing } from './pages/Services';
-import { TermsOfBusiness, RentAd, MySettings, ManageBranch, Search } from './pages/Misc';
+import Terms from './pages/Terms';
+import Rent from './pages/Rent';
+import Apply from './pages/Apply';
+import { MySettings, ManageBranch, Search } from './pages/Misc';
 // tenant
 import TenantLayout from './tenant/TenantLayout';
 import * as T from './tenant/pages';
@@ -37,6 +40,7 @@ export default function Portal() { return (
       <Routes>
         <Route path="/" element={<Root />} />
         <Route path="/sign-in" element={<SignIn />} />
+        <Route path="/apply/:token" element={<Apply />} />
         <Route path="/login" element={<Navigate to="/sign-in" replace />} />
         <Route path="/settings" element={<ByRole map={{ agent: MySettings, tenant: T.TenantSettings, landlord: LL.LandlordSettings }} />} />
 
@@ -59,8 +63,8 @@ export default function Portal() { return (
           <Route path={`${base}/rent-protection/landlord-requests`} element={<LandlordRequests />} />
           <Route path={`${base}/rent-protection/claims`} element={<Claims />} />
           <Route path={`${base}/transfer-rpi`} element={<AddRentProtection />} />
-          <Route path={`${base}/terms-of-business`} element={<TermsOfBusiness />} />
-          <Route path={`${base}/rent-ad`} element={<RentAd />} />
+          <Route path={`${base}/terms-of-business`} element={<Terms />} />
+          <Route path={`${base}/rent-ad`} element={<Rent />} />
           <Route path={`${base}/agent-manage-company/:tab`} element={<ManageBranch />} />
           <Route path={`${base}/search`} element={<Search />} />
         </Route>
@@ -70,6 +74,7 @@ export default function Portal() { return (
           <Route path="/landlord-hub/home" element={<LL.LandlordHubHome />} />
           <Route path="/landlord-hub/landlord/:lid/property/:pid/:tab?" element={<LL.LandlordProperty />} />
           <Route path="/landlord-hub/sign/:id" element={<LL.SignContract />} />
+          <Route path="/landlord-hub/terms/:id" element={<LL.SignTerms />} />
           <Route path="/landlord/home" element={<LL.LandlordRedirect />} />
         </Route>
         {/* ---------- tenant account ---------- */}
@@ -77,6 +82,7 @@ export default function Portal() { return (
           <Route path="/tenant_home" element={<T.TenantHome />} />
           <Route path="/tenant/:t/tenancy-home/:tab?" element={<T.TenancyHome />} />
           <Route path="/tenant/:t/action-centre" element={<T.ActionCentre />} />
+          <Route path="/tenant/:t/sign" element={<T.SignAgreement />} />
           <Route path="/tenant-application-preview/:t" element={<T.ApplicationPreview />} />
           <Route path="/tenant-application/:t" element={<T.Application />} />
           <Route path="/tenant-application-completed/:t" element={<T.ApplicationCompleted />} />

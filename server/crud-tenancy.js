@@ -22,13 +22,18 @@ function progress(stage) {
 }
 const nextTenantId = () => repo.nextId('tenant', db.prepare(`SELECT max(json_extract(j.value, '$.id')) n FROM tenancies t, json_each(t.data, '$.detail.tenants') j`).get().n || 0);
 
+// Moving back to an earlier stage clears the signatures; moving on keeps when they were made
+const signature = (done, x) => ({ allSigned: done, signedAt: (done && x?.signedAt) || undefined });
+
 function buildTenants(list, prev, { rent, deposit, stage, stageChanged }) {
   if (!Array.isArray(list)) fail(400, 'Tenants must be a list');
   const emails = new Set();
+  const str = v => { if (typeof v === 'object') fail(400, 'Tenant details must be text'); return String(v).trim(); };
   return list.map((t, i) => {
+    if (!t || typeof t !== 'object') fail(400, `Tenant ${i + 1} is not valid`);
     const old = t.id != null ? prev.find(x => x.id === +t.id) || fail(400, `Tenant ${t.id} is not on this tenancy`) : null;
     const o = old?.contactDetails || {};
-    const forename = (t.forename ?? o.forename ?? '').trim(), surname = (t.surname ?? o.surname ?? '').trim(), email = (t.email ?? old?.email ?? '').trim();
+    const forename = str(t.forename ?? o.forename ?? ''), surname = str(t.surname ?? o.surname ?? ''), email = str(t.email ?? old?.email ?? '');
     if (!forename || !surname) fail(400, `Tenant ${i + 1}: first and last name are required`);
     if (!isEmail(email)) fail(400, `Tenant ${i + 1}: a valid email is required`);
     if (emails.has(email.toLowerCase())) fail(400, `Two tenants have the email ${email}`); emails.add(email.toLowerCase());
@@ -38,15 +43,15 @@ function buildTenants(list, prev, { rent, deposit, stage, stageChanged }) {
     return {
       holdingDeposit: 0, created: new Date().toISOString(), dob: null, payment: {}, state: { status: null, products: [] }, accountCreated: false, referencing: { required: true, product: null, sections: null }, isStudent: false, guarantor: null, companyName: null, balanceToPay: 0,
       ...old, id: old?.id ?? nextTenantId(), email, rent, securityDeposit: deposit, needsGuarantor: t.needsGuarantor != null ? !!t.needsGuarantor : old?.needsGuarantor ?? false,
-      stage: !old || stageChanged ? TENANT_STAGE[stage] : old.stage, allSigned: !old || stageChanged ? done : old.allSigned,
-      contactDetails: { ...o, title: t.title ?? o.title ?? '', forename, middlename, surname, salutation: renamed ? fullname : o.salutation, fullname, phone: (t.phone ?? o.phone ?? '').trim(), address: o.address || {} },
+      stage: !old || stageChanged ? TENANT_STAGE[stage] : old.stage, ...(!old || stageChanged ? signature(done, old) : {}),
+      contactDetails: { ...o, title: t.title ?? o.title ?? '', forename, middlename, surname, salutation: renamed ? fullname : o.salutation, fullname, phone: str(t.phone ?? o.phone ?? ''), address: o.address || {} },
     };
   });
 }
 
 // The agent record of a signed-in user: records are numbered by agent id, sign-ins by user id.
 export const agentOf = user => repo.all('agents').find(a => String(a.user_id) === String(user?.id));
-// Who added the tenancy. Agents share one sign-in, so the form also lets them pick the person.
+// Who added the tenancy: the signed-in agent, unless the form names a colleague.
 function addedBy(id, user) {
   const a = id ? repo.get('agents', id) : agentOf(user);
   if (id && !a) fail(400, 'Added by: choose an existing user');
@@ -75,7 +80,7 @@ export function buildTenancy(b, prev, prop, user) {
   const list = 'tenants' in b ? b.tenants : oldTenants.map(t => ({ id: t.id }));
   const tenants = !touched ? oldTenants : 'tenants' in b || !prev
     ? buildTenants(list || [], oldTenants, { rent, deposit, stage, stageChanged })
-    : oldTenants.map(t => ({ ...t, ...('monthlyRent' in b && { rent }), ...('deposit' in b && { securityDeposit: deposit }), ...(stageChanged && { stage: TENANT_STAGE[stage], allSigned: stage === 6 || stage === 7 }) }));
+    : oldTenants.map(t => ({ ...t, ...('monthlyRent' in b && { rent }), ...('deposit' in b && { securityDeposit: deposit }), ...(stageChanged && { stage: TENANT_STAGE[stage], ...signature(stage === 6 || stage === 7, t) }) }));
   if (stage !== 1 && !tenants.length && (!prev || 'tenants' in b || stageChanged) && !(prev && !oldTenants.length && pt.tenants?.length)) fail(400, 'Add at least one tenant before moving past draft');
   const moved = !prev || prev.property.id !== prop.id, address = lineAddr(prop.address);
   const signed = stage === 6 || stage === 7;
@@ -83,10 +88,10 @@ export function buildTenancy(b, prev, prop, user) {
   return {
     ...prev,
     tenancy: {
-      companyId: company.id, isRenewal: false, ums: { enabled: true, moveOutExistsWithinWindow: false, canCreateMoveOut: false }, landlordSigningContract: true, offerLetter: { enabled: false, signed: false }, moveInMoniesPaymentMethod: 'external', room: null, isAssuredTenancyTransition: false,
+      companyId: company.id, ums: { enabled: true, moveOutExistsWithinWindow: false, canCreateMoveOut: false }, landlordSigningContract: true, offerLetter: { enabled: false, signed: false }, moveInMoniesPaymentMethod: 'external', room: null, isAssuredTenancyTransition: false,
       ...pt, type, startDate, endDate, tenancyEndDate, stage, serviceLevel, isRenewal: !!pick('isRenewal', pt.isRenewal),
       contractSignedByLandlord: stageChanged ? signed : pt.contractSignedByLandlord,
-      landlords: moved ? (prop.landlordIds || []).map(() => ({ signed })) : stageChanged ? (pt.landlords || []).map(l => ({ ...l, signed })) : pt.landlords,
+      landlords: moved ? (prop.landlordIds || []).map(() => ({ signed })) : stageChanged ? (pt.landlords || []).map(l => ({ ...l, signed, signedAt: (signed && l.signedAt) || undefined })) : pt.landlords,
       tenants: !touched || (!tenants.length && pt.tenants?.length) ? pt.tenants : tenants.map(t => ({ stage: t.stage, needsGuarantor: t.needsGuarantor, guarantor: t.guarantor, moveInMoniesStatus: 'notApplicable' })),
     },
     property: moved ? { address: { ...prop.address }, id: prop.id, url: `/api/v2/company/${company.id}/property/${prop.id}`, companyId: company.id, archived: !!prop.archived, companyName: company.name, lastTenancyId: null, lastTenancy: null, score: null } : prev.property,

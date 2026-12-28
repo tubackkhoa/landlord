@@ -3,7 +3,7 @@
 //   render {crud.ui} once; pass crud.version to ResourceTable so the list refreshes.
 import { useState } from 'react';
 import { Modal, Form, FormField, Button } from './ui';
-import { api, useApi, addr, CERT_TYPES } from '../lib/api';
+import { api, useApi, addr, CERT_TYPES, TITLES } from '../lib/api';
 import { DEPOSIT_SCHEMES, depositWeeks, follow, maxDeposit } from '../lib/tenancy';
 import '../crud.css';
 
@@ -17,9 +17,13 @@ const DOC_TYPES = [...opts(CERT_TYPES), ['other', 'Other document']];
 const CLAIMS = ['Rent schedule needed', 'Under review', 'In mediation', 'In progress', 'Closed'].map(x => [x, x]);
 const MOVE_STATUS = [['created', 'Created'], ['sent', 'In progress'], ['supplier-identified', 'Supplier identified'], ['succeeded', 'Completed'], ['failed', 'Failed'], ['cancelled', 'Cancelled'], ['not-applicable', 'N/A']];
 const PROPERTY = f('propertyId', 'Property', 'select', { ...req, from: 'properties' });
+const LEVELS = [['MANAGED_AND_RENT_COLLECTION', 'Fully managed'], ['LET', 'Let only'], ['RENT_COLLECTION', 'Rent collection']];
+const REF_OUTCOMES = ['Pending Submission', 'In Review', 'Attention Required', 'Pass', 'Fail', 'Not Available'].map(x => [x, x]);
+export const TENANCY_DOCS = [['agreement', 'Tenancy agreement'], ['guide', 'Tenancy guide'], ['other', 'Other document']];
+const FILE = f('file', 'File (PDF, image or Word, up to 10 MB)', 'file', { ...req, accept: '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx' });
 const without = (v, ...keys) => Object.fromEntries(Object.entries(v).filter(([k]) => !keys.includes(k)));
 
-const readFile = file => new Promise((ok, no) => {
+export const readFile = file => new Promise((ok, no) => {
   if (file.size > 10e6) return no(new Error('Files can be up to 10 MB'));
   const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Could not read the file')); r.readAsDataURL(file);
 });
@@ -36,7 +40,7 @@ const SPECS = {
   properties: {
     noun: 'property', name: r => addr(r.address), note: 'Its certificates, documents, applications and utility moves are deleted too.',
     fields: r => [f('address1', 'Address line 1', 'text', req), f('address2', 'Address line 2'), f('city', 'Town or city', 'text', req), f('postcode', 'Postcode', 'text', req),
-      f('serviceLevel', 'Service level', 'select', { ...req, options: [['MANAGED_AND_RENT_COLLECTION', 'Fully managed'], ['LET', 'Let only'], ['RENT_COLLECTION', 'Rent collection']] }),
+      f('serviceLevel', 'Service level', 'select', { ...req, options: LEVELS }),
       f('landlordIds', 'Landlords', 'checklist', { from: 'landlords' }), f('bedrooms', 'Bedrooms', 'number'), f('furnishing', 'Furnishing', 'select', { options: [['', 'Not set'], ['furnished', 'Furnished'], ['part-furnished', 'Part furnished'], ['unfurnished', 'Unfurnished']] }),
       f('billResponsibility', 'Bill responsibility', 'select', { options: [['tenant', 'Tenant'], ['landlord', 'Landlord'], ['agent', 'Agent']] }), f('mpan', 'Electricity MPAN'), f('mprn', 'Gas MPRN'),
       f('isHmo', 'This is an HMO', 'checkbox'), f('hmoLicenceExpiryDate', 'HMO licence expiry', 'date', { show: v => v.isHmo }), ...(r ? [f('archived', 'Archived', 'checkbox')] : [])],
@@ -45,7 +49,7 @@ const SPECS = {
     write: v => ({ address: { address1: v.address1, address2: v.address2 || '', city: v.city, postcode: v.postcode }, serviceLevel: v.serviceLevel, landlordIds: v.landlordIds, archived: !!v.archived,
       detail: { bedrooms: +v.bedrooms || -1, furnishing: v.furnishing || null, isHmo: !!v.isHmo, hmoLicenceExpiryDate: (v.isHmo && v.hmoLicenceExpiryDate) || null, propertyService: { billResponsibility: v.billResponsibility, mpan: v.mpan || null, mprn: v.mprn || null } } }),
   },
-  tenancies: { noun: 'tenancy', name: r => `${addr(r.property.address)}, starting ${day(r.tenancy.startDate)}`, note: 'Its utility moves are deleted too, and its tenants can no longer see it.' },
+  tenancies: { noun: 'tenancy', name: r => `${addr(r.property.address)}, starting ${day(r.tenancy.startDate)}`, note: 'Its utility moves, documents and rent payments are deleted too, and its tenants can no longer see it.' },
   certificates: {
     noun: 'certificate', name: r => `${CERT_TYPES[r.certificateType]} for ${addr(r.address)}`,
     fields: () => [f('certificateExpiresAt', 'Expiry date (empty = missing)', 'date')],
@@ -53,12 +57,12 @@ const SPECS = {
   },
   documents: {
     noun: 'document', name: r => r.fileName, path: r => `/properties/${r.propertyId}/documents`, id: r => r.fileId,
-    fields: r => [...(r ? [] : [PROPERTY]), f('fileType', 'Document type', 'select', { ...req, options: DOC_TYPES }), f('expiresAt', 'Expiry date', 'date', { required: true, show: v => v.fileType !== 'other' }), ...(r ? [f('fileName', 'File name', 'text', req)] : [f('file', 'File (PDF, image or Word, up to 10 MB)', 'file', { ...req, accept: '.pdf,.png,.jpg,.jpeg,.webp,.doc,.docx' })])],
+    fields: r => [...(r ? [] : [PROPERTY]), f('fileType', 'Document type', 'select', { ...req, options: DOC_TYPES }), f('expiresAt', 'Expiry date', 'date', { required: true, show: v => v.fileType !== 'other' }), ...(r ? [f('fileName', 'File name', 'text', req)] : [FILE])],
     read: r => ({ fileType: r.fileType, fileName: r.fileName, expiresAt: day(r.expiresAt) }),
     write: async (v, r) => ({ fileType: v.fileType, expiresAt: v.expiresAt || null, fileName: r ? v.fileName : v.file.name, ...(!r && { data: await readFile(v.file) }) }),
   },
   applications: {
-    noun: 'application', name: r => r.applicantName, addNote: 'This adds a pending application to the list. No email is sent to the applicant.',
+    noun: 'application', name: r => r.applicantName, addNote: 'Next you get a link to the application form, to email or copy.',
     fields: r => [PROPERTY, f('applicantName', 'Applicant name', 'text', req), f('applicantEmail', 'Applicant email', 'email', req), f('applicantPhoneNumber', 'Applicant phone'), ...(r ? [f('applicationIsComplete', 'Application completed', 'checkbox'), f('status', 'Status', 'select', { ...req, options: [['active', 'Active'], ['archived', 'Archived']] })] : [])],
     read: r => r, write: v => ({ propertyId: v.propertyId, applicantName: v.applicantName, applicantEmail: v.applicantEmail, applicantPhoneNumber: v.applicantPhoneNumber || '', ...('status' in v && { applicationIsComplete: !!v.applicationIsComplete, status: v.status }) }),
   },
@@ -84,6 +88,35 @@ const SPECS = {
     noun: 'landlord request', name: r => `request from ${r.landlord}`,
     fields: () => [f('landlordId', 'Landlord', 'select', { ...req, from: 'landlords' }), PROPERTY, f('requested', 'Requested', 'date', req), f('tenancyStart', 'Tenancy start', 'date'), f('charge', 'You charge (£)', 'number'), f('status', 'Status', 'select', { ...req, options: ['Pending', 'Approved', 'Declined'].map(x => [x, x]) })],
     initial: { requested: today(), status: 'Pending' }, read: r => r, write: v => without(v, 'id', 'landlord', 'address'),
+  },
+  tenancy_documents: {
+    noun: 'document', name: r => r.fileName, path: r => `/tenancies/${r.tenancyId}/documents`, id: r => r.fileId, addNote: 'The tenants can open it. The landlord can open the tenancy agreement.',
+    fields: () => [f('type', 'Document type', 'select', { ...req, options: TENANCY_DOCS }), FILE],
+    write: async v => ({ type: v.type, fileName: v.file.name, data: await readFile(v.file) }),
+  },
+  terms: {
+    noun: 'terms', name: r => `the terms with ${r.landlord}`,
+    fields: () => [f('landlordId', 'Landlord', 'select', { ...req, from: 'landlords' }), PROPERTY, f('serviceLevel', 'Service level', 'select', { ...req, options: LEVELS }), f('managementFee', 'Fee (for example 10% + VAT)', 'text', req), f('feeFrequency', 'Fee frequency', 'select', { ...req, options: ['Monthly', 'Yearly', 'One-off'].map(x => [x, x]) }), f('text', 'Terms', 'textarea', { ...req, rows: 10 })],
+    initial: { serviceLevel: 'MANAGED_AND_RENT_COLLECTION', feeFrequency: 'Monthly' }, read: r => r, write: v => ({ landlordId: v.landlordId, propertyId: v.propertyId, serviceLevel: v.serviceLevel, managementFee: v.managementFee, feeFrequency: v.feeFrequency, text: v.text }),
+  },
+  rent_payments: {
+    noun: 'payment', name: r => `the payment of £${r.amount}`,
+    fields: () => [f('amount', 'Amount received (£)', 'number', req), f('date', 'Date received', 'date', req), f('note', 'Note')],
+    initial: { date: today() }, read: r => r, write: v => ({ tenancyId: v.tenancyId, month: v.month, amount: v.amount, date: v.date, note: v.note || '' }),
+  },
+  products: {
+    noun: 'product', name: r => r.productCode, path: () => '/rent-protection/products',
+    fields: () => [f('productCode', 'Product', 'text', req), f('provider', 'Provider', 'text', req), f('months', 'Term (months)', 'number', req), f('rentFrom', 'Lowest monthly rent (£)', 'number'), f('rentTo', 'Highest monthly rent (£)', 'number', req), f('fee', 'Provider fee (£)', 'number', req), f('paymentPlan', 'Payment', 'select', { ...req, options: [['One-off', 'One-off'], ['Monthly', 'Monthly']] }), f('price', 'Landlord price (£, empty = not set)', 'number')],
+    initial: { months: 12, rentFrom: 0, paymentPlan: 'One-off' },
+    read: r => ({ productCode: r.productCode, provider: r.provider, months: r.months, rentFrom: r.rentRange.from.amount / 100, rentTo: r.rentRange.to.amount / 100, fee: r.goodlordFee.amount / 100, paymentPlan: r.paymentPlan, price: r.price ? r.price.amount / 100 : '' }), write: v => v,
+  },
+  referencing: {
+    noun: 'reference', name: r => `the references of ${r.applicants.map(a => a.fullName).join(', ')}`, addNote: 'Use this to keep track of references. No checks are carried out here, and applicants are not contacted.',
+    fields: r => [...(r ? [] : [PROPERTY, f('people', 'Applicants, one per line: name, email, phone', 'textarea', req)]), f('moveInDate', 'Move in date', 'date'), f('tenancyType', 'Tenancy type', 'select', { ...req, options: [['ASSURED', 'Assured Tenancy'], ['AST', 'AST']] }),
+      ...(r ? [...r.applicants.map((a, i) => f('a' + i, a.fullName, 'select', { ...req, options: [...REF_OUTCOMES, ...(REF_OUTCOMES.some(([k]) => k === a.outcome) || !a.outcome ? [] : [[a.outcome, a.outcome]])] })), f('outcome', 'Decision', 'select', { options: [['', 'Not decided'], ['accepted', 'Accepted'], ['declined', 'Declined']] })] : [])],
+    initial: { tenancyType: 'ASSURED' }, read: r => ({ moveInDate: day(r.moveInDate), tenancyType: r.tenancyType, outcome: r.outcome || '', ...Object.fromEntries(r.applicants.map((a, i) => ['a' + i, a.outcome || 'Pending Submission'])) }),
+    write: (v, r) => ({ moveInDate: v.moveInDate || null, tenancyType: v.tenancyType, ...(r ? { outcome: v.outcome || null, applicants: r.applicants.map((a, i) => ({ ...a, outcome: v['a' + i] })) }
+      : { propertyId: +v.propertyId, applicants: v.people.split('\n').map(l => l.split(',').map(x => x.trim())).filter(l => l[0]).map(([fullName, email = '', phone = '']) => ({ fullName, email, phone })) }) }),
   },
 };
 
@@ -147,14 +180,14 @@ const TENANCY_FIELDS = [f('type', 'Tenancy type', 'select', { ...req, options: [
   f('monthlyRent', 'Monthly rent (£)', 'number', req), f('deposit', 'Deposit (£)', 'number'), f('depositProvider', 'Deposit held with', 'select'),
   // assured tenancies carry on instead of being renewed
   f('isRenewal', 'This is a renewal', 'checkbox', { show: (v, row) => !!row && (v.type === 'AST' || row.tenancy.isRenewal) })];
-const TENANT_FIELDS = [f('title', 'Title', 'select', { options: [['', '–'], ...['Mr', 'Mrs', 'Ms', 'Miss', 'Dr'].map(x => [x, x])] }), f('forename', 'First name', 'text', req), f('surname', 'Last name', 'text', req)];
+const TENANT_FIELDS = [f('title', 'Title', 'select', { options: [['', '–'], ...TITLES.map(x => [x, x])] }), f('forename', 'First name', 'text', req), f('surname', 'Last name', 'text', req)];
 function TenancyModal({ d: { mode, row, preset }, close, done }) {
   const adding = mode !== 'edit', tenancy = adding ? null : row;
   const { data: props } = useApi('/options/properties'), { data: staff } = useApi(adding ? '/options/agents' : null), { data: mail } = useApi(adding ? '/gmail/status' : null);
   const [notify, setNotify] = useState(true);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [v, setV] = useState(() => {
-    if (mode !== 'edit') return { type: 'ASSURED', stage: 1, startDate: today(), depositProvider: 'DPS Custodial', deposit: '', ...preset, tenants: [{ key: 1 }] };
+    if (mode !== 'edit') return { type: 'ASSURED', stage: 1, startDate: today(), depositProvider: 'DPS Custodial', deposit: '', tenants: [{ key: 1 }], ...preset };
     const t = row.tenancy, d = row.detail || {};
     return { propertyId: row.property.id, type: t.type, stage: t.stage === 4 ? 3 : t.stage, startDate: day(t.startDate), endDate: day(t.endDate), tenancyEndDate: day(t.tenancyEndDate), monthlyRent: (d.main?.monthlyRentalAmount?.amount ?? 0) / 100, deposit: d.deposit?.amount ?? '', depositProvider: d.deposit?.provider || '', isRenewal: t.isRenewal,
       tenants: (d.tenants || []).map(x => ({ id: x.id, title: x.contactDetails?.title || '', forename: x.contactDetails?.forename, surname: x.contactDetails?.surname, email: x.email, phone: x.contactDetails?.phone || '', needsGuarantor: x.needsGuarantor })) };

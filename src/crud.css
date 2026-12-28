@@ -20,3 +20,6 @@ textarea.input { resize: vertical; }
 .activity li span { overflow-wrap: anywhere; min-width: 0; }
 .activity time { flex: 0 0 150px; color: var(--muted, #667); }
 @media (max-width: 640px) { .activity li { flex-direction: column; gap: 2px; } .activity time { flex: none; } }
+.long-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.modal { max-height: 92vh; overflow-y: auto; }
+.badge + .badge { margin-left: 6px; }

@@ -1,9 +1,11 @@
 // Landlord hub API. Everything is scoped to req.user.landlordIds; records of other landlords answer 404.
 // Data: the landlord hub responses captured from the live site (kv 'landlord') for properties they cover, otherwise the
-// same shapes built from the agent's resources. A landlord's own answers live in kv 'landlord_state:<landlord id>'.
+// same shapes built from the agent's resources (which win: they are up to date). A landlord's own answers live in kv 'landlord_state:<landlord id>'.
 import { branding } from '../branding.js';
 import { Router } from 'express';
 import { repo } from '../db.js';
+import { addDocument, removeDocument, sendFile, tx } from '../crud.js';
+import { agreementOf, canSignNow, isActivePolicy, moveOn, runningIds } from '../lifecycle.js';
 
 const r = Router();
 const captured = () => repo.kvGet('landlord') || {};
@@ -50,7 +52,7 @@ const rawTenancies = p => {
 function tenancyStatus(t, p) {
   const x = t.tenancy || {}, end = (x.tenancyEndDate || x.endDate || '').slice(0, 10);
   if (x.stage !== 6) return 'openApplication';
-  if ((p.currentTenancies || []).includes(t.id)) return 'current';
+  if (runningIds(p).includes(t.id)) return 'current';
   if ((x.startDate || '').slice(0, 10) > today()) return 'upcoming';
   if (end) return end < today() ? 'past' : 'current';
   return (p.tenancyIds || []).includes(t.id) ? 'past' : 'current'; // the agent's list of current tenancies decides
@@ -64,21 +66,21 @@ function toTenancy(t, p) {
     isAssuredTenancyTransition: !!x.isAssuredTenancyTransition, canViewContract: x.stage === 6, hasReferencingReport: false,
     tenants: tenants.map(k => ({ id: k.id, name: k.contactDetails?.fullname || k.name || 'Tenant', guarantor: k.guarantor ? { name: k.guarantor.contactDetails?.fullname || k.guarantor.name || 'Yes' } : null })),
     deposit: d?.type ? { type: d.type, amount: gbp((d.amount || 0) * 100), provider: d.provider || null, holder: d.holder || null } : null,
-    documents: x.stage === 6 ? [{ type: 'tenancyAgreement', status: 'completed', completedDate: null, fileId: 'ta-' + t.id }] : [],
+    documents: agreementOf(t) ? [{ type: 'tenancyAgreement', status: x.stage === 6 ? 'completed' : 'toSign', completedDate: null, fileId: agreementOf(t).fileId, url: `/api/landlord/files/${agreementOf(t).fileId}` }] : [],
   };
 }
 function tenanciesOf(req, p) {
   const cap = capturedFor(req, p.id)?.tenancies || [], signed = state(req).signed || {};
-  const known = new Set(cap.map(t => t.id));
-  return [...cap, ...rawTenancies(p).filter(t => !known.has(t.id)).map(t => toTenancy(t, p))]
-    .map(t => (signed[t.id] ? { ...t, landlordSignedAt: signed[t.id] } : t));
+  const raw = rawTenancies(p), known = new Set(raw.map(t => t.id)), owners = (p.landlordIds || []).map(Number);
+  const signedAt = t => { const l = (t.tenancy.landlords || []).find((l, i) => l.signed && req.user.landlordIds.includes(owners[i])); return l && (l.signedAt || signed[t.id]); };
+  return [...cap.filter(t => !known.has(t.id)).map(t => (signed[t.id] ? { ...t, landlordSignedAt: signed[t.id] } : t)), ...raw.map(t => ({ ...toTenancy(t, p), landlordSignedAt: signedAt(t) || undefined }))];
 }
 const currentTenancies = (req, p) => tenanciesOf(req, p).filter(t => t.status === 'current');
 
 const company = l => {
   const c = captured().companies?.find(c => c.id === (l?.company?.id ?? l?.companyId)) || captured().companies?.[0];
   const look = branding();
-  return { id: c?.id ?? l?.companyId ?? 0, name: c?.name ?? l?.company?.name ?? '', logoUrl: look.ownLogo ? look.logo : c?.logoUrl ?? look.logo };
+  return { id: c?.id ?? l?.companyId ?? 0, name: c?.name ?? repo.kvGet('company')?.name ?? l?.company?.name ?? '', logoUrl: look.ownLogo ? look.logo : c?.logoUrl ?? look.logo };
 };
 function toProperty(req, p) {
   const cap = capturedFor(req, p.id)?.property, landlordId = landlordIdFor(req, p), a = toAddress(p.address);
@@ -93,12 +95,14 @@ function toProperty(req, p) {
 // ---------- certificates (stored in the agent's certificates resource) ----------
 const CERTS = { epc: 'epc-certificate', gasSafety: 'gas-certificate', eicr: 'eicr-certificate' };
 const certRows = (p, type) => repo.list('certificates', { where: { propertyId: String(p.id) }, limit: 1000 }).results.filter(c => c.certificateType === CERTS[type]);
+// The uploaded file behind a certificate. Imported documents only have a link to the old system, so they can't be opened
+const storedFile = (p, type, expiresAt) => (p.detail?.files || []).findLast(f => f.fileType === CERTS[type] && String(f.fileUrl).startsWith('/api/files/') && (f.expiresAt || '').slice(0, 10) === expiresAt.slice(0, 10));
 const isMine = (req, c) => !!c.landlordUpload && req.user.landlordIds.includes(c.landlordUpload.landlordId);
 function safetyDoc(req, p, type) {
   const c = certRows(p, type).filter(c => c.certificateExpiresAt).sort((a, b) => b.certificateExpiresAt.localeCompare(a.certificateExpiresAt))[0];
   if (!c) return { type, expiresAt: null, hasDocument: false, status: 'missing', addedAt: null, canEdit: false, canUpload: true };
-  const cap = capturedFor(req, p.id)?.safety?.find(s => s.type === type), expired = c.certificateExpiresAt.slice(0, 10) < today(), mine = isMine(req, c);
-  return { type, expiresAt: iso(c.certificateExpiresAt), hasDocument: true, status: expired ? 'expired' : 'uploaded', addedAt: c.landlordUpload?.addedAt ?? cap?.addedAt ?? null, fileName: mine ? c.landlordUpload.fileName : null, canEdit: mine, canUpload: expired };
+  const cap = capturedFor(req, p.id)?.safety?.find(s => s.type === type), expired = c.certificateExpiresAt.slice(0, 10) < today(), mine = isMine(req, c), file = storedFile(p, type, c.certificateExpiresAt);
+  return { type, fileUrl: file ? `/api/landlord/files/${file.fileId}` : null, expiresAt: iso(c.certificateExpiresAt), hasDocument: true, status: expired ? 'expired' : 'uploaded', addedAt: c.landlordUpload?.addedAt ?? cap?.addedAt ?? null, fileName: mine ? c.landlordUpload.fileName : null, canEdit: mine, canUpload: expired };
 }
 const certType = req => (Object.hasOwn(CERTS, req.params.type) ? req.params.type : fail(400, 'unknown certificate type'));
 
@@ -108,15 +112,15 @@ const movesOf = p => repo.all('moves').filter(m => +m.propertyId === p.id)
   .map(m => ({ id: m.id, type: m.type, date: m.moveDate, status: (m.utilityMoves || []).some(u => IN_PROGRESS.includes(u.status)) ? 'inProgress' : 'completed', utilities: (m.utilityMoves || []).map(u => ({ type: u.type, supplier: u.supplier?.name || null, status: u.status })) }));
 function rentProtection(p) {
   const pol = repo.list('policies', { where: { propertyId: String(p.id) }, limit: 1000 }).results.filter(x => x.policyStatus !== 'cancelled').sort((a, b) => String(b.coverEndDate).localeCompare(String(a.coverEndDate)))[0];
-  const active = pol?.policyStatus === 'approved' && String(pol.coverEndDate).slice(0, 10) >= today();
+  const active = !!pol && isActivePolicy(pol);
   return { agencyRentProtectionEnabled: true, coverage: [{ bedroom: null, hasOpenLandlordRequest: false, status: active ? 'covered' : 'noPolicies', mostRecentPolicy: pol ? { startDate: pol.coverStartDate, endDate: pol.coverEndDate, status: pol.policyStatus } : null }] };
 }
 
 // ---------- contract signing ----------
-// The landlord record of this user that still has to sign, or null. Contracts are signable in the final signing stages.
+// The landlord record of this user that still has to sign, or null. A contract can be signed in final signing, once the agent has uploaded it.
 function pendingSigner(req, t, p) {
   const x = t.tenancy || {};
-  if (![5, 7].includes(x.stage) || x.landlordSigningContract === false || x.contractSignedByLandlord || state(req).signed?.[t.id]) return null;
+  if (!canSignNow(t) || x.landlordSigningContract === false || x.contractSignedByLandlord) return null;
   const owners = (p.landlordIds || []).map(Number);
   return req.user.landlordIds.find(id => owners.includes(id) && !(x.landlords?.[owners.indexOf(id)]?.signed)) ?? null;
 }
@@ -132,12 +136,14 @@ function findTenancy(req) {
   }
   return fail(404, 'tenancy not found');
 }
+const myTerms = req => repo.all('terms').filter(x => req.user.landlordIds.includes(x.landlordId));
 function actionsOf(req, props) {
   const signed = state(req).signed || {}, ids = new Set(props.map(p => p.id));
   const cap = (captured().actions || []).filter(a => req.user.landlordIds.includes(a.landlordId) && ids.has(a.property.id) && !signed[a.tenancyId] && !repo.get('tenancies', a.tenancyId));
   const live = props.flatMap(p => rawTenancies(p).map(t => [t, pendingSigner(req, t, p)]).filter(([, s]) => s).map(([t, landlordId]) => (
     { type: 'signTenancyAgreement', createdAt: null, tenancyId: t.id, landlordId, companyId: company(repo.get('landlords', landlordId)).id, property: { id: p.id, address: toAddress(p.address) } })));
-  return [...cap, ...live];
+  const terms = myTerms(req).filter(x => x.status === 'sent' && ids.has(x.propertyId)).map(x => ({ type: 'signTermsOfBusiness', createdAt: x.createdAt, termsId: x.id, landlordId: x.landlordId, companyId: company(repo.get('landlords', x.landlordId)).id, property: { id: x.propertyId, address: toAddress(repo.get('properties', x.propertyId).address) } }));
+  return [...cap, ...terms, ...live];
 }
 
 // ---------- routes ----------
@@ -162,7 +168,7 @@ r.get('/property/:id', (req, res) => {
     property: toProperty(req, p), rentProtection: rentProtection(p), llbc,
     insurance: 'llbc' in own ? [{ type: 'buildingsAndContentsInsurance', expiryDate: own.llbc?.expiryDate ?? null }] : cap?.insurance || [{ type: 'buildingsAndContentsInsurance', expiryDate: null }],
     safety: Object.keys(CERTS).map(t => safetyDoc(req, p, t)), moves: { propertyMoves: movesOf(p) },
-    tenancies: tenanciesOf(req, p), termsOfBusiness: cap?.termsOfBusiness || [],
+    tenancies: tenanciesOf(req, p), termsOfBusiness: [...myTerms(req).filter(x => x.propertyId === p.id), ...(cap?.termsOfBusiness || [])],
   });
 });
 
@@ -176,46 +182,65 @@ r.put('/property/:id/insurance', (req, res) => {
 });
 r.delete('/property/:id/insurance', (req, res) => { saveInsurance(req, myProperty(req), null); res.json({ ok: true }); });
 
-// Certificates: only the file name and expiry are recorded, there is no file storage. Agent-supplied ones are read-only here.
-r.post('/property/:id/safety/:type', (req, res) => {
+// Certificates are stored with the property's documents, where the agent finds them. Agent-supplied ones are read-only here.
+const certRow = (p, type) => certRows(repo.get('properties', p.id), type)[0]; // the one that addDocument and removeDocument keep up to date
+r.post('/property/:id/safety/:type', tx(req => {
   const p = myProperty(req), type = certType(req), b = req.body || {};
   const expiresAt = futureDate(b.expiresAt, 'expiry date'), fileName = text(b.fileName, 'file name', { required: true });
+  if (typeof b.data !== 'string' || !b.data) fail(400, 'choose the certificate file');
   const rows = certRows(p, type), mine = rows.find(c => isMine(req, c));
   if (!mine && rows.some(c => c.certificateExpiresAt && c.certificateExpiresAt.slice(0, 10) >= today())) fail(409, 'a valid certificate is already on file');
-  const empty = mine ? null : rows.find(c => !c.certificateExpiresAt); // the agent's "missing" row is filled in and restored on delete
-  const data = { certificateExpiresAt: expiresAt + ' 00:00:00', landlordUpload: { landlordId: landlordIdFor(req, p), fileName, addedAt: new Date().toISOString(), filledRow: mine ? mine.landlordUpload.filledRow : !!empty } };
-  if (mine || empty) repo.update('certificates', (mine || empty).id, data);
-  else repo.create('certificates', { propertyId: p.id, address: p.address, certificateType: CERTS[type], ...data });
-  res.status(mine ? 200 : 201).json(safetyDoc(req, p, type));
-});
-r.delete('/property/:id/safety/:type', (req, res) => {
+  const before = mine ? mine.landlordUpload.before ?? null : certRow(p, type)?.certificateExpiresAt ?? null; // comes back when the landlord removes theirs
+  if (mine?.landlordUpload.fileId) removeDocument(p.id, mine.landlordUpload.fileId);
+  const file = addDocument(p.id, { fileType: CERTS[type], fileName, data: b.data, expiresAt, documentName: 'Uploaded by the landlord' });
+  repo.update('certificates', certRow(p, type).id, { landlordUpload: { landlordId: landlordIdFor(req, p), fileName: file.fileName, fileId: file.fileId, addedAt: new Date().toISOString(), before } });
+  return safetyDoc(req, myProperty(req), type);
+}));
+r.delete('/property/:id/safety/:type', tx(req => {
   const p = myProperty(req), type = certType(req), rows = certRows(p, type), mine = rows.find(c => isMine(req, c));
   if (!mine) { if (rows.some(c => c.certificateExpiresAt)) fail(403, 'this certificate was added by your agent'); fail(404, 'no certificate on file'); }
-  if (mine.landlordUpload.filledRow) repo.update('certificates', mine.id, { certificateExpiresAt: null, landlordUpload: null });
-  else repo.remove('certificates', mine.id);
-  res.json(safetyDoc(req, p, type));
+  if (mine.landlordUpload.fileId && p.detail?.files?.some(f => f.fileId === mine.landlordUpload.fileId)) removeDocument(p.id, mine.landlordUpload.fileId);
+  repo.update('certificates', mine.id, { certificateExpiresAt: mine.landlordUpload.before ?? null, landlordUpload: null });
+  return safetyDoc(req, myProperty(req), type);
+}));
+// Files a landlord may open: certificates of their properties, and the agreements of the tenancies there
+r.get('/files/:id', (req, res) => {
+  const id = +req.params.id, certs = Object.values(CERTS);
+  const ok = myProperties(req).some(p => (p.detail?.files || []).some(f => f.fileId === id && certs.includes(f.fileType)) || rawTenancies(p).some(t => agreementOf(t)?.fileId === id));
+  if (!ok) fail(404, 'not found'); sendFile(res, id);
 });
 
 r.get('/tenancy/:id', (req, res) => {
-  const { tenancy, p, signer } = findTenancy(req);
-  res.json({ tenancy, property: toProperty(req, p), pid: p.id, signedAt: tenancy.landlordSignedAt || null, canSign: signer != null });
+  const { tenancy, raw, p, signer } = findTenancy(req);
+  res.json({ tenancy, property: toProperty(req, p), pid: p.id, signedAt: tenancy.landlordSignedAt || null, canSign: signer != null && !(raw && !agreementOf(raw)), waitingForAgreement: !!raw && raw.tenancy.stage === 5 && !agreementOf(raw) });
 });
-r.post('/tenancy/:id/sign', (req, res) => {
+r.post('/tenancy/:id/sign', tx(req => {
   const { tenancy, raw, p, signer } = findTenancy(req);
   if (signer == null) fail(409, tenancy.landlordSignedAt ? 'you have already signed this contract' : 'this contract is not ready for your signature');
   const norm = s => text(s, 'name').replace(/\s+/g, ' ').toLowerCase();
   if (norm(req.body?.name) !== norm(req.user.name)) fail(400, 'type your full name exactly as shown');
+  if (raw && +req.body.fileId !== agreementOf(raw)?.fileId) fail(409, 'your agent has changed the agreement. Reload the page to read it again');
   const signedAt = new Date().toISOString();
   if (raw) { // reflect the signature on the agent's tenancy
     const owners = (p.landlordIds || []).map(Number), was = raw.tenancy.landlords || [];
-    const landlords = owners.map((id, i) => ({ ...was[i], signed: was[i]?.signed || req.user.landlordIds.includes(id) }));
+    const landlords = owners.map((id, i) => ({ ...was[i], ...(!was[i]?.signed && { signed: req.user.landlordIds.includes(id), ...(req.user.landlordIds.includes(id) && { signedAt, signedName: req.user.name }) }) }));
     const offer = raw.detail?.['landlord-offer-status'];
     const detail = offer?.landlordSignatures ? { ...raw.detail, 'landlord-offer-status': { ...offer, landlordSignatures: offer.landlordSignatures.map(s => (req.user.landlordIds.includes(s.landlordId) ? { ...s, tenancyAgreementSigned: true } : s)) } } : raw.detail;
     repo.update('tenancies', raw.id, { tenancy: { ...raw.tenancy, landlords, contractSignedByLandlord: landlords.every(l => l.signed) }, detail });
-  }
-  setState(req, { signed: { ...state(req).signed, [tenancy.id]: signedAt } });
-  res.json({ signedAt });
-});
+    moveOn(raw.id);
+  } else setState(req, { signed: { ...state(req).signed, [tenancy.id]: signedAt } });
+  return { signedAt };
+}));
+
+// Terms of Business
+const termsFor = req => myTerms(req).find(x => String(x.id) === req.params.id) || fail(404, 'not found');
+r.get('/terms/:id', (req, res) => { const x = termsFor(req); res.json({ ...x, company: company(repo.get('landlords', x.landlordId)) }); });
+r.post('/terms/:id/sign', tx(req => {
+  const x = termsFor(req); if (x.status === 'signed') fail(409, 'these terms are already signed');
+  const norm = s => text(s, 'name').replace(/\s+/g, ' ').toLowerCase(); if (norm(req.body?.name) !== norm(req.user.name)) fail(400, 'type your full name exactly as shown');
+  if (req.body.version !== x.version) fail(409, 'your agent has changed these terms. Reload the page to read them again');
+  return repo.update('terms', x.id, { status: 'signed', signedAt: new Date().toISOString(), signedBy: req.user.name });
+}));
 
 // Contact details, one per landlord record. The email is the sign-in identity, so only the agent can change it.
 const toContact = l => ({ id: l.id, name: l.name, companyName: l.companyName ?? null, email: l.email, phone: l.phone || '', address: { address1: '', address2: '', city: '', postcode: '', ...Object.fromEntries(Object.entries(l.address || {}).map(([k, v]) => [k, v ?? ''])) } });

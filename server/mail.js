@@ -2,7 +2,7 @@
 import { agency, origin, repo } from './db.js';
 import { theme } from './branding.js';
 import { textOn } from '../shared/theme.js';
-import { fail } from './crud.js';
+import { fail, transaction, update } from './crud.js';
 import { gmailRoutes, gmailStatus, sendGmail } from './gmail.js';
 
 const SETTINGS_PAGE = '/company/main/agent-manage-company/integrations';
@@ -14,19 +14,27 @@ export function inviteMessage(tenancy, tenant) {
   const address = [a.address1, a.address2, a.city, a.postcode].filter(Boolean).join(', ');
   const start = new Date(tenancy.tenancy.startDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const link = `${origin()}/#/sign-in?role=tenant`;
-  const button = theme()?.brand || '#0b7a75';
   const lines = [
     `Dear ${tenant.contactDetails?.forename || tenant.contactDetails?.fullname || 'tenant'},`,
     `${agency} has added you to the tenancy at ${address}, starting on ${start}.`,
     `Sign in to see your tenancy. Use the account that has this email address: ${tenant.email}`,
   ];
   const end = `If you weren't expecting this email, please contact ${agency}${company.phone ? ` on ${company.phone}` : ''}.`;
+  return letter({ agency, company, to: tenant.email, subject: `Your tenancy at ${address}`, lines, link, label: 'Sign in', end });
+}
+function letter({ agency, company, to, subject, lines, link, label, end }) {
+  const button = theme()?.brand || '#0b7a75';
   return {
-    fromName: agency, to: tenant.email, subject: `Your tenancy at ${address}`.replace(/\s+/g, ' '),
-    replyTo: company.email,
+    fromName: agency, to, subject: subject.replace(/\s+/g, ' '), replyTo: company.email,
     text: [...lines, link, end].join('\n\n'),
-    html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">${lines.map(l => `<p>${esc(l)}</p>`).join('')}<p><a href="${esc(link)}" style="display:inline-block;padding:10px 18px;background:${button};color:${textOn(button)};border-radius:6px;text-decoration:none">Sign in</a></p><p style="color:#666">${esc(end)}</p></div>`,
+    html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">${lines.map(l => `<p>${esc(l)}</p>`).join('')}<p><a href="${esc(link)}" style="display:inline-block;padding:10px 18px;background:${button};color:${textOn(button)};border-radius:6px;text-decoration:none">${esc(label)}</a></p><p style="color:#666">${esc(end)}</p></div>`,
   };
+}
+
+export function applicationMessage(a, link) {
+  const company = repo.kvGet('company') || {}, agency = company.name || 'Your letting agent', address = [a.propertyAddress?.line1, a.propertyAddress?.line2, a.propertyAddress?.line3, a.propertyAddress?.postcode].filter(Boolean).join(', ');
+  return letter({ agency, company, to: a.applicantEmail, subject: `Your application for ${address}`, link, label: 'Open the form',
+    lines: [`Dear ${a.applicantName},`, `Thank you for your interest in ${address}. ${agency} would like you to fill in a short application form.`], end: `If you weren't expecting this email, please ignore it${company.phone ? ` or call ${agency} on ${company.phone}` : ''}.` });
 }
 
 const testMessage = () => {
@@ -47,7 +55,10 @@ export function mailRoutes(app) {
     for (const x of tenants) results.push({ tenantId: x.id, to: x.email, at: new Date().toISOString(), by: req.user.name, ...await sendGmail(inviteMessage(t, x)) });
     for (const r of results) if (r.status === 'failed') console.error(`email for tenancy ${t.id}, tenant ${r.tenantId} failed: ${r.error}`);
     const now = repo.get('tenancies', t.id); // it may have been edited or deleted while sending
-    if (now) repo.update('tenancies', t.id, { detail: { ...now.detail, emails: [...(now.detail?.emails || []), ...results] } });
+    if (now) transaction(() => {
+      repo.update('tenancies', t.id, { detail: { ...now.detail, emails: [...(now.detail?.emails || []), ...results] } });
+      if (now.tenancy.stage === 1 && results.some(r => r.status === 'sent')) update('tenancies', t.id, { stage: 2 }, { user: req.user }); // invited, so no longer a draft
+    });
     res.json({ results });
   });
 }

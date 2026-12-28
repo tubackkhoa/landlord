@@ -1,30 +1,9 @@
 import { useState } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
-import { Page, Card, Field, Tabs, Button, DataTable, Modal, Form, Badge } from '../components/ui';
-
-const INTEGRATION_NAMES = { myDepositsCustodial: 'mydeposits Custodial', myDepositsInsurance: 'mydeposits Insured', tdsCustodial: 'TDS Custodial', tdsInsurance: 'TDS Insured', dpsCustodial: 'DPS Custodial' };
+import { Page, Card, Field, Tabs, Button, DataTable, Modal, Form, Badge, Loading } from '../components/ui';
 import { useApi, api, base, addr } from '../lib/api';
 import { useSession } from '../auth/session';
 import { ChangePassword } from '../auth/ChangePassword';
-
-const Promo = ({ title, lead, bullets, cta }) => (
-  <Page>
-    <Card className="promo">
-      <h1>{title}</h1>
-      <p style={{ fontSize: 18 }}>{lead}</p>
-      <ul style={{ maxWidth: 640, margin: '20px auto' }}>{bullets.map(b => <li key={b}>{b}</li>)}</ul>
-      <Button onClick={() => alert('Thanks — we will be in touch.')}>{cta}</Button>
-    </Card>
-  </Page>
-);
-
-export const TermsOfBusiness = () => <Promo title="Terms of Business" cta="I'm interested"
-  lead="Send and sign Landlord Terms of Business. Create a new agreement in seconds."
-  bullets={['Select the service level, confirm the fees and add additional services', 'Add bespoke clauses negotiated with your landlords', 'Easily share with your landlords for signing', 'See the details for every Terms of Business agreement in one dashboard']} />;
-
-export const RentAd = () => <Promo title="Rent Collection" cta="Get started with Rent Collection"
-  lead="Imagine never having to chase tenants for rent again."
-  bullets={['No more chasing, with automated reminders to tenants', '100% correct payment references, making reconciliation easy', 'Dashboards giving you visibility on the status of each payment']} />;
 
 export function MySettings() {
   const { data: s } = useApi('/session');
@@ -37,9 +16,6 @@ export function MySettings() {
         <Field label="Name">{s?.user?.fullname}</Field>
         <Field label="Email">{s?.user?.email}</Field>
         <Field label="Role">{s?.userRoleGroup}</Field>
-        <Field label="Enable notifications">Enable your browser notifications to get updates on your tenancies</Field>
-        <Field label="Referencing Report Email Preferences">Tell us who else you would like us to notify when a reference report is ready</Field>
-        <Field label="Marketing preferences">Set and update your marketing preferences</Field>
         <Field label="Password">{done ? 'Your password was changed.' : <Button variant="outline" onClick={() => setPw(true)}>Change password</Button>}</Field>
         <Field label="Logout"><Button variant="outline" onClick={async () => { await logout(); nav('/sign-in'); }}>Sign out of your account</Button></Field>
       </Card>
@@ -75,19 +51,18 @@ function GmailCard() {
 
 export function ManageBranch() {
   const { tab } = useParams();
-  const { data: c, reload } = useApi('/kv/company');
+  const { data: c, error, reload } = useApi('/kv/company');
   const { data: agents } = useApi('/agents', { sort: 'fullname', limit: 1000 });
   const { session } = useSession();
-  const { data: integrations } = useApi('/kv/integration');
   const [edit, setEdit] = useState(false);
   const tabs = [['company-details', 'Company details'], ['agents', 'Agents'], ['integrations', 'Integrations'], ['export-data', 'Export data']].map(([k, l]) => ({ to: `${base}/agent-manage-company/${k}`, label: l }));
-  if (!c) return <Page><p>Loading…</p></Page>;
-  const a = c.address || {};
+  if (!c) return <Loading error={error} reload={reload} />;
+  const a = c.address || {}, bank = c.bankAccount || {}, isAdmin = session.user.isAdmin;
   return (
     <Page crumb={<><Link to={`${base}/agent_home`}>Home</Link>/Manage branch</>} title="Manage branch">
       <Tabs items={tabs} />
       {tab === 'company-details' && <>
-        <Card title="Company details" extra={<Button variant="outline" onClick={() => setEdit(true)}>Edit company details</Button>}>
+        <Card title="Company details" extra={isAdmin && <Button variant="outline" onClick={() => setEdit(true)}>Edit company details</Button>}>
           <Field label="Company name">{c.name}</Field>
           <Field label="Registered company name">{c.registeredName}</Field>
           <Field label="Phone number">{c.phone}</Field>
@@ -109,19 +84,15 @@ export function ManageBranch() {
         { key: 'j', title: 'Job role', render: r => r.job_role || '—' }]} />
         {!session.user.isAdmin && <p className="muted">An agency admin can add people and change accounts.</p>}</Card>}
       {tab === 'integrations' && <GmailCard />}
-      {tab === 'integrations' && (integrations || []).map(i => (
-        <Card key={i.type} title={INTEGRATION_NAMES[i.type] || i.type} extra={<Badge tone={i.integrated ? 'green' : 'grey'}>{i.integrated ? 'Connected' : 'Not connected'}</Badge>}>
-          <ol><li>Connect to {INTEGRATION_NAMES[i.type]?.split(' ')[0]}.</li><li>Log in and grant access when asked.</li><li>Select the branch you want to connect.</li></ol>
-          <Button variant="outline">Connect to {INTEGRATION_NAMES[i.type] || i.type}</Button>
-        </Card>))}
       {tab === 'export-data' && <Card title="Export data">
         <h3>Tenancies</h3><p>Export tenancy and property data from the branch you are currently logged into: <b>{c.name}</b>.</p>
         <a href="/api/export/tenancies.csv"><Button>Export</Button></a>
       </Card>}
       {edit && <Modal title="Edit company details" onClose={() => setEdit(false)}>
-        <Form initial={{ name: c.name, phone: c.phone, email: c.email, tenancyContactEmail: c.tenancyContactEmail }}
-          fields={[{ name: 'name', label: 'Company name' }, { name: 'phone', label: 'Phone number' }, { name: 'email', label: 'Email' }, { name: 'tenancyContactEmail', label: 'Tenancy contact email' }]}
-          onSubmit={async v => { await api('/kv/company', { method: 'PUT', body: v }); setEdit(false); reload(); }} />
+        <Form initial={{ name: c.name, registeredName: c.registeredName, phone: c.phone, email: c.email, tenancyContactEmail: c.tenancyContactEmail, line1: a.line1, line2: a.line2, line3: a.line3, postcode: a.postcode, scottishRegistrationNumber: c.scottishRegistrationNumber, welshRegistrationNumber: c.welshRegistrationNumber, accountName: bank.accountName, accountNumber: bank.accountNumber, accountSortCode: bank.accountSortCode }}
+          fields={[['name', 'Company name', 'text', true], ['registeredName', 'Registered company name'], ['phone', 'Phone number'], ['email', 'Email', 'email'], ['tenancyContactEmail', 'Tenancy contact email', 'email'], ['line1', 'Address line 1'], ['line2', 'Address line 2'], ['line3', 'Town or city'], ['postcode', 'Postcode'],
+            ['scottishRegistrationNumber', 'Registration number (Scotland)'], ['welshRegistrationNumber', 'Registration number (Wales)'], ['accountName', 'Client bank account name'], ['accountNumber', 'Client bank account number'], ['accountSortCode', 'Client bank account sort code']].map(([name, label, type, required]) => ({ name, label, type, required }))}
+          onSubmit={async ({ line1, line2, line3, postcode, accountName, accountNumber, accountSortCode, ...v }) => { await api('/kv/company', { method: 'PUT', body: { ...v, address: { line1, line2, line3, postcode }, bankAccount: { accountName, accountNumber, accountSortCode } } }); setEdit(false); reload(); }} />
       </Modal>}
     </Page>
   );

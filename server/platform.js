@@ -86,6 +86,9 @@ r.put('/agencies/:id', (req, res) => {
   if (!Object.keys(patch).length) fail(400, 'Nothing to change');
   const n = updateAgency(a.id, patch);
   runAs(n, '', () => {
+    // the agency's own company profile (used in emails) follows, unless the agency changed it itself
+    const c = repo.kvGet('company'), follow = Object.fromEntries(['name', 'registeredName', 'email', 'phone'].map(k => [k, k === 'registeredName' ? 'name' : k]).filter(([k, from]) => n[from] !== a[from] && (c?.[k] || '') === (a[from] || '')).map(([k, from]) => [k, n[from]]));
+    if (c && Object.keys(follow).length) repo.kvSet('company', { ...c, ...follow });
     if (n.name !== a.name) log(PLATFORM, 'renamed the agency to', n.name, { admin: true });
     if (n.subdomain !== a.subdomain) log(PLATFORM, 'moved the site to', agencyOrigin(req, n), { admin: true });
     if (n.active !== a.active) log(PLATFORM, n.active ? 'activated the agency' : 'suspended the agency', '', { admin: true });

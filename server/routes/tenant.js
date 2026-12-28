@@ -1,9 +1,11 @@
 // Tenant portal API. Everything is scoped to the signed-in tenant: ?t=<tenant id> selects one of their own
 // tenancies (one tenant id per tenancy; default = newest), any other id is a 404.
-// Data = the agent's tenancy records, or the captured portal responses (kv 'tenant') for the captured tenant.
+// Data = the agent's tenancy records, or the captured portal responses (kv 'tenant') for a captured tenant without one.
 // Edits live in kv 'tenant_state:<tenant id>'; the phone number is also written to the tenancy record.
 import { Router } from 'express';
 import { repo } from '../db.js';
+import { sendFile, tx } from '../crud.js';
+import { agreementOf, canSignNow, moveOn, tenantSteps } from '../lifecycle.js';
 
 const r = Router();
 const captured = () => repo.kvGet('tenant') || {};
@@ -76,7 +78,7 @@ const address = a => a && { line1: a.line1 ?? a.address1, line2: a.line2 ?? a.ad
 // Fields of the tenant's own row the portal needs (no date of birth, income or referencing data)
 const ownTenant = t => ({
   id: t.id, stage: t.stage, email: t.email, rent: +t.rent || 0, holdingDeposit: +t.holdingDeposit || 0, securityDeposit: +t.securityDeposit || 0,
-  contactDetails: t.contactDetails || {}, payment: t.payment, needsGuarantor: !!t.needsGuarantor, guarantorName: t.guarantor?.name || null, allSigned: t.allSigned,
+  contactDetails: t.contactDetails || {}, payment: t.payment, needsGuarantor: !!t.needsGuarantor, guarantorName: t.guarantor?.name || null, allSigned: t.allSigned, signedAt: t.signedAt || null,
 });
 const listItem = (tenancy, ids) => {
   const m = tenancy.detail?.main || {}, a = address(m.address || tenancy.property?.address) || {}, own = ownRow(tenancy, ids);
@@ -97,7 +99,8 @@ function fromRecords(tenancy, tid) {
     },
     tenancy: { id: tenancy.id, stage: tenancy.tenancy.stage, address: address(m.address || tenancy.property?.address), tenancyType: m.tenancyType, monthlyRent: pounds(m.monthlyRentalAmount), coTenants: d.tenants.filter(t => t.id !== tid).map(t => t.contactDetails?.fullname).filter(Boolean) },
     summary: { tenancyId: tenancy.id, stage: tenancy.tenancy.stage, startDate: tenancy.tenancy.startDate, endDate: tenancy.tenancy.tenancyEndDate ?? tenancy.tenancy.endDate },
-    files: {},
+    documents: (d.files || []).map(f => ({ id: f.fileId, type: f.type, name: f.fileName, url: `/api/tenant/files/${f.fileId}?t=${tid}` })), steps: tenantSteps(tenancy),
+    canSign: canSignNow(tenancy) && !raw.allSigned, waitingForAgreement: tenancy.tenancy.stage === 5 && !agreementOf(tenancy),
     moveInMonies: { shouldPay: due, amountOutstanding: due ? raw.moveInMonies.amountOutstanding : 0, openBankingDetails: { accountName: null, paymentReference: raw.payment?.moveinMoniesReference } },
     agent: { companyName: company.name, contactDetails: { fullname: consultant?.fullname } },
     deposit: d.deposit && { type: d.deposit.type, amount: d.deposit.amount, provider: d.deposit.provider, holder: d.deposit.holder },
@@ -109,7 +112,7 @@ function fromCapture() {
   return {
     tenant: ownTenant(t), status: ep('GET /api/v2/tenant/:n/tenancy-application/status') || {},
     tenancy: { id: y.id, stage: t.stage, address: y.address, tenancyType: y.tenancyType, monthlyRent: pounds(y.monthlyRentalAmount), coTenants: (y.tenants || []).filter(x => x.id !== t.id).map(x => x.name) },
-    summary: ep('GET /api/v2/tenant/:n/tenancy-summary'), files: ep('GET /api/v2/tenant/:n/tenancy-files') || {}, moveInMonies: ep('GET /api/v2/tenant/:n/move-in-monies/status'),
+    summary: ep('GET /api/v2/tenant/:n/tenancy-summary'), documents: [], steps: Object.keys(STEPS).filter(k => !['tenancyDocuments', 'tenancyGuide'].includes(k)), canSign: false, moveInMonies: ep('GET /api/v2/tenant/:n/move-in-monies/status'),
     agent: ep('GET /api/v2/tenant/:n/agent'), deposit: ep('GET /api/v2/tenancy/:n/depositinfo'), actions: ep('GET /api/v2/tenant/:n/actions')?.actions || [],
     marketing: ep('GET /api/v2/tenant/:n/tenancy-application/marketing-preferences'),
   };
@@ -117,7 +120,7 @@ function fromCapture() {
 
 function me(req) {
   const s = readState(req), rows = records(req), row = rows.find(x => ownRow(x, [req.tid]));
-  const isCaptured = req.tid === capturedId();
+  const isCaptured = !row && req.tid === capturedId();
   if (!isCaptured && !row) fail(404, 'tenancy not found');
   const out = structuredClone(isCaptured ? fromCapture() : fromRecords(row, req.tid));
   // the record wins, so a phone number corrected by the agent shows here too
@@ -128,6 +131,9 @@ function me(req) {
   if (isCaptured && !row) list.unshift(...(ep('POST /api/v2/bridge/get_all_user_tenancys')?.data || []).map(x => ({ id: +x.id, tenant_id: +x.tenant_id, stage: +x.stage, address1: x.address1, address2: x.address2, address3: x.address3, postcode: x.postcode, start_date: x.start_date, end_date: x.end_date })));
   const { guarantor: g = null, deleteRequestedAt = null, application = {} } = s;
   const actions = [...out.actions];
+  if (out.steps.some(k => !out.status[k]?.completed)) actions.push({ title: 'Complete your tenancy application', to: `/tenant-application-preview/${req.tid}` });
+  if (out.canSign) actions.push({ title: 'Sign your tenancy agreement', to: `/tenant/${req.tid}/sign` });
+  if (out.moveInMonies?.shouldPay) actions.push({ title: 'Pay your move in monies', to: `/tenant_contract_signed/${req.tid}` });
   if (!phoneNow) actions.push({ title: 'Add your phone number', to: '/settings' });
   if (out.tenant.needsGuarantor && !out.tenant.guarantorName && !g) actions.push({ title: 'Provide a guarantor', to: `/provide-guarantor/${req.tid}` });
   return { ...out, actions, tenancies: list, marketing: s.marketing || out.marketing, state: { guarantor: g, deleteRequestedAt, application } };
@@ -150,13 +156,29 @@ r.get('/broadband', (req, res) => {
 r.put('/phone', (req, res) => { savePhone(req, phone(obj(req.body).phone)); res.json(me(req)); });
 r.put('/marketing', (req, res) => { setAccount(req, { marketing: marketing(obj(req.body)) }); res.json(me(req)); });
 
-r.put('/application/:step', (req, res) => {
+r.get('/files/:id', (req, res) => {
+  if (!records(req).some(t => (t.detail?.files || []).some(f => f.fileId === +req.params.id))) fail(404, 'not found');
+  sendFile(res, req.params.id);
+});
+
+// The tenant signs by typing their name. The agreement has to be there to read, and it can't change after the first signature
+r.post('/sign', tx(req => {
+  const t = records(req).find(x => ownRow(x, [req.tid])) || fail(404, 'tenancy not found'), own = ownRow(t, [req.tid]);
+  if (own.allSigned) fail(409, 'You have already signed this agreement'); if (!canSignNow(t)) fail(409, 'This agreement is not ready for your signature');
+  if (+req.body?.fileId !== agreementOf(t).fileId) fail(409, 'Your agent has changed the agreement. Reload the page to read it again');
+  const norm = s => text(s, 'Name', { max: 200 }).replace(/\s+/g, ' ').toLowerCase(), name = own.contactDetails?.fullname || req.user.name; if (norm(req.body?.name) !== norm(name)) fail(400, 'Type your full name exactly as shown');
+  repo.update('tenancies', t.id, { detail: { ...t.detail, tenants: t.detail.tenants.map(x => (x.id === own.id ? { ...x, allSigned: true, signedAt: new Date().toISOString(), signedName: name } : x)) } });
+  moveOn(t.id); return me(req);
+}));
+
+r.put('/application/:step', tx(req => {
   const step = stepOf(req), value = STEPS[step](obj(req.body));
   setState(req.tid, { application: { ...stateOf(req.tid).application, [step]: value } });
   if (step === 'yourDetails') savePhone(req, value.phoneNumber);
   if (step === 'marketingPreferences') setAccount(req, { marketing: value });
-  res.json(me(req));
-});
+  finishApplication(req);
+  return me(req);
+}));
 r.delete('/application/:step', (req, res) => {
   const step = stepOf(req), application = { ...stateOf(req.tid).application };
   if (!(step in application)) fail(404, 'this step has not been saved');
@@ -164,6 +186,14 @@ r.delete('/application/:step', (req, res) => {
   setState(req.tid, { application });
   res.json(me(req));
 });
+
+// The last step finishes this tenant's sign up; when everyone is done, the tenancy goes on to referencing
+function finishApplication(req) {
+  const t = records(req).find(x => ownRow(x, [req.tid])), own = t && ownRow(t, [req.tid]); if (!own || own.stage > 2) return;
+  const done = stateOf(req.tid).application || {}; if (!tenantSteps(t).every(k => done[k])) return;
+  repo.update('tenancies', t.id, { detail: { ...t.detail, tenants: t.detail.tenants.map(x => (x.id === own.id ? { ...x, stage: 4 } : x)) } });
+  moveOn(t.id);
+}
 
 const currentGuarantor = req => stateOf(req.tid).guarantor || fail(404, 'no guarantor request');
 r.get('/guarantor', (req, res) => res.json(currentGuarantor(req)));

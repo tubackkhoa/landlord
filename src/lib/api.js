@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const COMPANY = 'main';
 export const base = `/company/${COMPANY}`;
@@ -9,6 +9,7 @@ export const loadSite = async () => Object.assign(site, await api('/context'));
 
 export async function api(path, { method = 'GET', body } = {}) {
   const r = await fetch('/api' + path, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) });
+  if (r.status === 401 && !/^\/(auth|platform)\//.test(path)) window.dispatchEvent(new Event('signed-out')); // the session ended: session.jsx shows the sign-in page
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
   return r.json();
 }
@@ -17,10 +18,12 @@ export async function api(path, { method = 'GET', body } = {}) {
 export function useApi(path, params) {
   const qs = params ? '?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)).toString() : '';
   const [state, set] = useState({ data: null, loading: true, error: null });
+  const latest = useRef(0);
   const load = useCallback(() => {
+    const n = ++latest.current, put = x => n === latest.current && set(x); // a slow old answer never replaces a newer one
     if (!path) return;
     set(s => ({ ...s, loading: true }));
-    api(path + qs).then(data => set({ data, loading: false, error: null }), error => set({ data: null, loading: false, error }));
+    api(path + qs).then(data => put({ data, loading: false, error: null }), error => put({ data: null, loading: false, error }));
   }, [path, qs]);
   useEffect(load, [load]);
   return { ...state, reload: load };
@@ -38,12 +41,15 @@ export const UTILITY_STATUS = {
 };
 
 export const money = (m, pence = true) => m == null ? '-' : '£' + ((typeof m === 'object' ? m.amount : m) / (pence ? 100 : 1)).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const SERVICE_LEVEL = { MANAGED_AND_RENT_COLLECTION: 'Fully managed', LET: 'Let only', RENT_COLLECTION: 'Rent collection', 'managed-and-rent-collection': 'Fully managed', let: 'Let only' };
+export const SERVICE_LEVEL = { MANAGED_AND_RENT_COLLECTION: 'Fully managed', LET: 'Let only', RENT_COLLECTION: 'Rent collection', 'managed-and-rent-collection': 'Fully managed', let: 'Let only', 'let-only': 'Let only', 'rent-collection': 'Rent collection' };
 export const CERT_TYPES = { 'eicr-certificate': 'EICR', 'epc-certificate': 'EPC', 'gas-certificate': 'Gas safety' };
+export const isoDay = (plus = 0) => new Date(Date.now() + plus * 864e5).toISOString().slice(0, 10);
 export const certStatus = d => {
   if (!d) return ['Missing', 'red'];
-  const t = new Date(d).getTime();
-  return t < Date.now() ? ['Expired', 'red'] : t < Date.now() + 30 * 864e5 ? ['Expiring soon', 'amber'] : ['No action required', 'green'];
+  const day = String(d).slice(0, 10); // valid until the end of that day
+  return day < isoDay() ? ['Expired', 'red'] : day < isoDay(30) ? ['Expiring soon', 'amber'] : ['No action required', 'green'];
 };
 export const POLICY_STATUS = { approved: ['Approved', 'green'], expired: ['Expired', 'grey'], cancelled: ['Cancelled', 'red'], requested: ['Requested', 'amber'] };
+export const TITLES = ['Mr', 'Mrs', 'Ms', 'Miss', 'Mx', 'Dr'];
+export const isStored = url => String(url || '').startsWith('/api/'); // documents imported from the old system only have a link that no longer opens
 export const titleCase = s => (s || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ').replace(/\b\w/g, c => c.toUpperCase());

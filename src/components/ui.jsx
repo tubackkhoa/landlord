@@ -18,6 +18,9 @@ export const Page = ({ title, sub, actions, children, crumb }) => (
   </>
 );
 
+// While a page's data loads, or when it can't be loaded
+export const Loading = ({ error, reload }) => <Page>{error ? <Card title="This page could not be loaded"><p className="error" role="alert">{error.message}</p>{reload && <Button onClick={reload}>Try again</Button>}</Card> : <p>Loading…</p>}</Page>;
+
 // Mobile sidebar drawer shared by every account layout: closes itself on navigation.
 export function useDrawer() {
   const [open, setOpen] = useState(false);
@@ -86,7 +89,7 @@ import { site, useApi } from '../lib/api';
 export function ResourceTable({ resource, columns, onRowClick, limit = 25, toolbar, params = {}, version = 0 }) { // bump version to reload
   const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
-  const { data, loading, reload } = useApi('/' + resource, { q, limit, offset, ...params });
+  const { data, loading, error, reload } = useApi('/' + resource, { q, limit, offset, ...params });
   useEffect(() => { if (version) reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (data && offset && offset >= data.total) setOffset(Math.max(0, offset - limit)); }, [data, offset, limit]); // last row of a page deleted
   return (
@@ -95,7 +98,7 @@ export function ResourceTable({ resource, columns, onRowClick, limit = 25, toolb
         {toolbar}
         <input className="input" placeholder="Search..." value={q} onChange={e => { setQ(e.target.value); setOffset(0); }} />
       </div>
-      <DataTable columns={columns} rows={data?.results} loading={loading && !data} onRowClick={onRowClick} />
+      <DataTable columns={columns} rows={data?.results} loading={loading && !data} empty={error ? error.message : undefined} onRowClick={onRowClick} />
       {data && <Pager total={data.total} limit={limit} offset={offset} onChange={setOffset} />}
     </Card>
   );
@@ -139,7 +142,7 @@ export function FormField({ f, value, set }) {
   return (
     <label><span>{f.label}</span>
       {f.type === 'select' ? <select {...p}>{!f.options?.some(([k]) => k === '') && <option value="">Choose…</option>}{(f.options || []).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        : f.type === 'textarea' ? <textarea rows={3} {...p} />
+        : f.type === 'textarea' ? <textarea rows={f.rows || 3} {...p} />
           : f.type === 'file' ? <input className="input" type="file" accept={f.accept} required={f.required} onChange={e => set(e.target.files[0])} />
             : <input type={f.type || 'text'} step={f.type === 'number' ? 'any' : undefined} min={f.type === 'number' ? 0 : undefined} {...p} />}
     </label>
