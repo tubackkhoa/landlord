@@ -15,7 +15,7 @@ test('asking for a link: same answer for everyone, stored only for known people,
   const known = await ask(' Lena@X.co '), unknown = await ask('who@x.co'); assert.equal(known.status, 200); assert.equal(known.text, unknown.text); assert.equal(links('lena@x.co').length, 1); assert.equal(links('who@x.co').length, 0);
   await ask('lena@x.co', 'tenant'); assert(links('lena@x.co').every(l => l.role === 'landlord'), 'the wrong choice is corrected');
   for (let i = 0; i < 4; i++) await ask('lena@x.co'); assert.equal(links('lena@x.co').length, 3);
-  assert.equal((await ask('not an email')).status, 400); assert.equal((await ask('ann@alpha.co', 'agent')).status, 400);
+  assert.equal((await ask('not an email')).status, 400); assert.equal((await ask('ann@alpha.co', 'admin')).status, 400);
 });
 test('a link works once, replaces the password and ends other sessions', async () => {
   assert.equal((await signIn('lena@x.co', PW)).status, 401); const t = link('lena@x.co');
@@ -35,4 +35,12 @@ test('too many wrong passwords; a new password unlocks', async () => {
 test('a password alone gives nothing once the record is gone', async () => {
   const c = (await signIn('max@x.co', PW)).cookies[0]; d.exec("DELETE FROM landlords WHERE json_extract(data, '$.email') = 'max@x.co'");
   assert.equal((await signIn('max@x.co', PW)).status, 403); assert.equal((await s.req(H, 'GET', '/api/landlord/home', null, c)).status, 401);
+});
+test('an agent who forgot their password gets a link too, and it stays separate from a tenant login', async () => {
+  d.exec("INSERT OR REPLACE INTO gmail (id, email, token, connected_at, broken) VALUES (1, 'g@x.co', 'unreadable', '', 0)"); const ask = email => post('password-link', { role: 'agent', email });
+  assert.equal((await ask('nobody')).text, (await ask('ANN@alpha.co')).text); await new Promise(ok => setTimeout(ok, 80)); const l = d.prepare("SELECT email FROM password_links WHERE role = 'agent'").all(); assert.deepEqual(l.map(x => x.email), ['ann@alpha.co']);
+  const old = await signIn('ann@alpha.co', 'alpha-password', 'agent'); assert.equal(old.status, 200, old.text); const t = crypto.randomUUID(); d.prepare('INSERT INTO password_links VALUES (?, ?, ?, ?)').run(hash(t), 'agent', 'ann@alpha.co', Date.now() + 6e4);
+  const r = await post('set-password', { token: t, password: PW }); assert.equal(r.status, 200, r.text); assert.equal(r.json.user.mustChangePassword, false); assert.equal((await s.req(H, 'GET', '/api/session', null, r.cookies[0])).status, 200); assert.equal((await s.req(H, 'GET', '/api/session', null, old.cookies[0])).status, 401, 'other sessions end');
+  assert.equal((await signIn('ann@alpha.co', PW, 'agent')).status, 200); assert.equal((await signIn('ann@alpha.co', 'alpha-password', 'agent')).status, 401); assert.equal(d.prepare("SELECT count(*) n FROM logins WHERE email = 'ann@alpha.co'").get().n, 0);
+  d.exec("UPDATE accounts SET active = 0 WHERE login = 'ann@alpha.co'"); const t2 = crypto.randomUUID(); d.prepare('INSERT INTO password_links VALUES (?, ?, ?, ?)').run(hash(t2), 'agent', 'ann@alpha.co', Date.now() + 6e4); assert.equal((await post('set-password', { token: t2, password: PW })).status, 410, 'not for a closed account');
 });

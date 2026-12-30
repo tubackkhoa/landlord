@@ -1,6 +1,7 @@
 // Access requests: people who signed in with a social account but match no tenant or landlord record.
 // They get no access. An agent approves (new record, or an existing one takes over this email) or declines.
 import { db, repo } from './db.js';
+import { notifyAgency } from './notify.js';
 import { userFor } from './auth.js';
 import { create, update, fail, tx } from './crud.js';
 
@@ -13,6 +14,7 @@ export function requestAccess({ role, email, name, provider }) {
   if (old) { db.prepare('UPDATE access_requests SET last_at = ? WHERE id = ?').run(now, old.id); return old.status === 'declined' ? 'declined' : 'pending'; }
   if (db.prepare("SELECT count(*) n FROM access_requests WHERE status = 'pending'").get().n >= MAX_PENDING) return 'no_account';
   db.prepare('INSERT INTO access_requests (role, email, name, provider, created_at, last_at) VALUES (?, ?, ?, ?, ?, ?)').run(role, email, String(name || '').trim().slice(0, 100), provider, now, now);
+  notifyAgency('Someone asked for access', `${email} signed in as a ${role}, but matches no ${role} here. Approve or decline them on your home page.`);
   return 'pending';
 }
 

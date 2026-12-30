@@ -79,8 +79,8 @@ function Progress({ p, onExecute }) {
   );
 }
 
-function EmailState({ log, tenant }) {
-  const last = (log || []).findLast(e => e.tenantId === tenant.id);
+function EmailState({ log, tenant, landlord }) {
+  const last = (log || []).findLast(e => (tenant ? e.tenantId === tenant.id : e.landlordId === landlord.id));
   if (!last) return null;
   const when = new Date(last.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
   return last.status === 'sent' ? <div className="sub">{last.about || 'Email'}: sent to {last.to} on {when}{last.documents?.length > 0 && `, with ${last.documents.join(', ')}`}</div> : <div className="error">Email to {last.to} failed on {when}: {last.error}</div>;
@@ -95,7 +95,7 @@ function NextStep({ t, act, onContact, onAgreement, onSigning }) {
   const box = (title, text, button) => <Card><div className="alert" style={{ marginTop: 0 }}><div><b>{title}</b><div>{text}</div></div>{button}</div></Card>;
   if ([1, 2].includes(stage) && !t.detail?.emails?.some(e => e.status === 'sent')) return box('Check the details, then contact the tenants', 'The tenants have not been emailed yet. Make sure everything is correct first.', <Button onClick={onContact}>Contact tenants</Button>);
   if (stage === 2) return box('Waiting for the tenants', 'They have to complete their application.', waiting > 0 && <Remind label="Send a reminder" />);
-  if (stage === 5 && agreement) return box('Waiting for signatures', 'The agreement is ready. Tell the tenants to read and sign it.', waiting > 0 && <Remind label="Email tenants to sign" />);
+  if (stage === 5 && agreement) return box('Waiting for signatures', 'The agreement is ready. Email the landlords and tenants who still have to sign it.', waiting + t.landlordsToSign.length > 0 && <Remind label="Email them to sign" />);
   if ([6, 7].includes(stage) && (t.detail?.tenants || []).some(x => x.signedAt) && t.detail?.main?.addedBy && !p.receivedAt && p.total > 0) return box(`Move-in payment: ${money(p.total, false)}`, `First month's rent ${money(p.rent, false)} and deposit ${money(p.deposit, false)}${p.holding ? `, less the holding deposit of ${money(p.holding, false)}` : ''}. The tenants see how to pay in their account.`,
     <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{waiting > 0 && <Remind label="Email tenants to pay" />}<Button onClick={() => confirm('Have you received the full amount?') && act(() => api(`/tenancies/${t.id}/move-in-payment`, { method: 'PUT', body: { received: true } }))}>Mark as received</Button></span>);
   if (stage === 5 && !agreement) return box('Upload the tenancy agreement', 'The landlord and tenants can read and sign it once it is here.', <Button onClick={onAgreement}>Upload agreement</Button>);
@@ -184,7 +184,7 @@ export function TenancyDetail() {
             <h3>Rent Details</h3>
             <div className="kv"><div className="label">Monthly rent</div>{money(m.monthlyRentalAmount)}</div>
             <div className="kv"><div className="label">Rent due</div>{titleCase([m.rentDetails?.dayOfMonth, m.rentDetails?.paymentFrequency].filter(Boolean).join(' ')) || '-'}</div>
-            <div className="kv"><div className="label">Landlords</div>{t.landlords.map((l, i) => <div key={l.id}><Link to={`${base}/landlords/${l.id}`}>{l.name}</Link>{[5, 7].includes(x.stage) && <span className="muted"> · {x.landlords?.[i]?.signed ? `Signed${x.landlords[i].signedAt ? ` ${fmtDate(x.landlords[i].signedAt)}` : ''}` : 'Not signed yet'}</span>}</div>)}</div>
+            <div className="kv"><div className="label">Landlords</div>{t.landlords.map((l, i) => <div key={l.id}><Link to={`${base}/landlords/${l.id}`}>{l.name}</Link>{[5, 7].includes(x.stage) && <span className="muted"> · {x.landlords?.[i]?.signed ? `Signed${x.landlords[i].signedAt ? ` ${fmtDate(x.landlords[i].signedAt)}` : ''}` : 'Not signed yet'}</span>}<EmailState log={d.emails} landlord={l} /></div>)}</div>
           </Card>
           <Card title="Tenants">
             {tenants.length ? tenants.map(tn => (

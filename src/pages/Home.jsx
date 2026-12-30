@@ -15,15 +15,16 @@ const STAGE_TABS = [
 // rows come either as search/tenancy shape {tenancy, property} or agent-home list shape {id, stage, property:{address:{line1}}}
 const T = r => r.tenancy || r;
 
-// What tenants asked for in their portal
+const ASKED = { guarantor: () => 'suggested a guarantor', deletion: () => 'asked to have their account and data deleted', references: () => 'sent a reference form for you to check', deposit: r => `paid a deposit: protect it and tell the tenants how before ${fmtDate(r.until)}, then enter the date on the tenancy` };
+// What waits for the agent
 function TenantRequests({ rows, reload }) {
   const [err, setErr] = useState('');
   if (!rows?.length) return null;
   const close = async r => { if (!confirm(`Close the request of ${r.name}? Do this once you have removed the data you don't have to keep, and told them.`)) return; setErr(''); try { await api(`/tenancies/${r.tenancyId}/tenants/${r.tenantId}/deletion-request`, { method: 'DELETE' }); } catch (e) { setErr(e.message); } reload(); };
   return (
-    <Card title="Tenant requests">
+    <Card title="Waiting for you">
       {err && <p className="error" role="alert">{err}</p>}
-      {rows.map(r => <div key={r.type + r.tenantId} className="reminder access-row"><span><b>{r.name}</b> {r.type === 'guarantor' ? 'suggested a guarantor' : 'asked to have their account and data deleted'}<div className="sub">{addr(r.address)} · {fmtDate(r.at)}</div></span>
+      {rows.map(r => <div key={r.type + r.tenancyId + '-' + r.tenantId} className="reminder access-row"><span><b>{r.name}</b> {ASKED[r.type](r)}<div className="sub">{addr(r.address)} · {fmtDate(r.at)}</div></span>
         <Link to={`${base}/tenancy/${r.tenancyId}/overview`}>View tenancy</Link>{r.type === 'deletion' && <Button variant="outline" onClick={() => close(r)}>Mark as done</Button>}</div>)}
     </Card>
   );

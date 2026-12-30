@@ -9,6 +9,7 @@ import { agreementOf, canSignNow, moveInPayment, moveOn, nextStep, paymentDue, t
 import { documentsOf, GOV_GUIDE } from '../documents.js';
 import { FILE_TYPES, HOUSING, tenantReferences } from '../references.js';
 import { EMPLOYMENT } from '../apply.js';
+import { notifyAgency, tenancyPage } from '../notify.js';
 
 const r = Router();
 const captured = () => repo.kvGet('tenant') || {};
@@ -66,6 +67,7 @@ const STEPS = {
 };
 const stepOf = req => (Object.hasOwn(STEPS, req.params.step) ? req.params.step : fail(404, 'unknown application step'));
 
+const place = t => [t.property.address.address1, t.property.address.postcode].filter(Boolean).join(', ');
 // ---------- the tenant's own records ----------
 const records = req => repo.getMany('tenancies', req.user.tenancyIds);
 const ownRow = (tenancy, ids) => tenancy.detail?.tenants?.find(t => ids.includes(t.id));
@@ -174,7 +176,8 @@ r.post('/sign', tx(req => {
   if (+req.body?.fileId !== agreementOf(t).fileId) fail(409, 'Your agent has changed the agreement. Reload the page to read it again');
   const norm = s => text(s, 'Name', { max: 200 }).replace(/\s+/g, ' ').toLowerCase(), name = own.contactDetails?.fullname || req.user.name; if (norm(req.body?.name) !== norm(name)) fail(400, 'Type your full name exactly as shown');
   repo.update('tenancies', t.id, { detail: { ...t.detail, tenants: t.detail.tenants.map(x => (x.id === own.id ? { ...x, allSigned: true, signedAt: new Date().toISOString(), signedName: name } : x)) } });
-  moveOn(t.id); return me(req);
+  moveOn(t.id); if (repo.get('tenancies', t.id).tenancy.stage === 7) notifyAgency('Everyone has signed', `All parties have signed the agreement for ${place(t)}. You can now execute the tenancy.`, tenancyPage(t.id));
+  return me(req);
 }));
 
 r.put('/application/:step', tx(req => {
@@ -198,6 +201,7 @@ function finishApplication(req) {
   const t = records(req).find(x => ownRow(x, [req.tid])), own = t && ownRow(t, [req.tid]); if (!own || own.stage > 2) return;
   const done = stateOf(req.tid).application || {}; if (!tenantSteps(t).every(k => done[k])) return;
   repo.update('tenancies', t.id, { detail: { ...t.detail, tenants: t.detail.tenants.map(x => (x.id === own.id ? { ...x, stage: 4 } : x)) } });
+  notifyAgency('A tenant completed their application', `${own.contactDetails?.fullname} completed the application for ${place(t)}. Their reference form comes next.`, tenancyPage(t.id));
   moveOn(t.id);
 }
 

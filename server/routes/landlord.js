@@ -4,6 +4,7 @@
 import { branding } from '../branding.js';
 import { Router } from 'express';
 import { repo } from '../db.js';
+import { notifyAgency, tenancyPage } from '../notify.js';
 import { addDocument, removeDocument, sendFile, tx } from '../crud.js';
 import { agreementOf, canSignNow, isActivePolicy, moveOn, runningIds } from '../lifecycle.js';
 
@@ -227,7 +228,7 @@ r.post('/tenancy/:id/sign', tx(req => {
     const offer = raw.detail?.['landlord-offer-status'];
     const detail = offer?.landlordSignatures ? { ...raw.detail, 'landlord-offer-status': { ...offer, landlordSignatures: offer.landlordSignatures.map(s => (req.user.landlordIds.includes(s.landlordId) ? { ...s, tenancyAgreementSigned: true } : s)) } } : raw.detail;
     repo.update('tenancies', raw.id, { tenancy: { ...raw.tenancy, landlords, contractSignedByLandlord: landlords.every(l => l.signed) }, detail });
-    moveOn(raw.id);
+    moveOn(raw.id); if (repo.get('tenancies', raw.id).tenancy.stage === 7) notifyAgency('Everyone has signed', `All parties have signed the agreement for ${raw.property.address.address1}, ${raw.property.address.postcode}. You can now execute the tenancy.`, tenancyPage(raw.id));
   } else setState(req, { signed: { ...state(req).signed, [tenancy.id]: signedAt } });
   return { signedAt };
 }));
@@ -239,6 +240,7 @@ r.post('/terms/:id/sign', tx(req => {
   const x = termsFor(req); if (x.status === 'signed') fail(409, 'these terms are already signed');
   const norm = s => text(s, 'name').replace(/\s+/g, ' ').toLowerCase(); if (norm(req.body?.name) !== norm(req.user.name)) fail(400, 'type your full name exactly as shown');
   if (req.body.version !== x.version) fail(409, 'your agent has changed these terms. Reload the page to read them again');
+  notifyAgency('Terms of Business signed', `${req.user.name} signed the Terms of Business for ${x.address}.`, '/company/main/terms-of-business');
   return repo.update('terms', x.id, { status: 'signed', signedAt: new Date().toISOString(), signedBy: req.user.name });
 }));
 

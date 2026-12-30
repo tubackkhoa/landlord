@@ -1,13 +1,13 @@
 // Tenancy documents repeat the same facts in several places (tenancy, property, detail.main, detail.tenants).
 // Clients send simple fields; this builds or updates every copy:
-//   { propertyId, type, startDate, endDate, tenancyEndDate, stage, monthlyRent, deposit, holdingDeposit, depositProvider, isRenewal,
+//   { propertyId, type, startDate, endDate, tenancyEndDate, stage, monthlyRent, deposit, holdingDeposit, depositProvider, depositRegisteredDate, isRenewal,
 //     addedBy (agent id, only when creating; the signed-in user if left out),
 //     tenants: [{ id?, title, forename, surname, email, phone, needsGuarantor }] }      (money in pounds)
 import { db, repo } from './db.js';
 import { fail, isEmail, lineAddr, validDate } from './crud.js';
 import { DEPOSIT_SCHEMES } from '../src/lib/tenancy.js';
 
-const FIELDS = ['propertyId', 'type', 'startDate', 'endDate', 'tenancyEndDate', 'stage', 'monthlyRent', 'deposit', 'holdingDeposit', 'depositProvider', 'isRenewal', 'tenants'];
+const FIELDS = ['propertyId', 'type', 'startDate', 'endDate', 'tenancyEndDate', 'stage', 'monthlyRent', 'deposit', 'holdingDeposit', 'depositProvider', 'depositRegisteredDate', 'isRenewal', 'tenants'];
 const LEVEL = { MANAGED_AND_RENT_COLLECTION: 'managed-and-rent-collection', LET: 'let-only', RENT_COLLECTION: 'rent-collection' };
 const TENANT_STAGE = { 1: 1, 2: 2, 3: 4, 4: 4, 5: 5, 7: 7, 6: 7 };
 const ORDER = [1, 2, 3, 4, 5, 7, 6]; // draft, sign up, referencing x2, final signing, ready to execute, complete
@@ -108,7 +108,7 @@ export function buildTenancy(b, prev, prop, user) {
         ...(touched && (tenants.length || !prev || 'tenants' in b) && { tenants: tenants.map(t => ({ id: t.id, name: t.contactDetails.fullname, email: t.email })) }),
       },
       tenants,
-      deposit: { type: 'TRADITIONAL', holder: 'Agent', provider: 'DPS Custodial', registeredDate: null, ...pd.deposit, amount: deposit, ...(b.depositProvider && { provider: b.depositProvider }) },
+      deposit: { type: 'TRADITIONAL', holder: 'Agent', provider: 'DPS Custodial', registeredDate: null, ...pd.deposit, amount: deposit, ...(b.depositProvider && { provider: b.depositProvider }), ...('depositRegisteredDate' in b && { registeredDate: day(validDate(b.depositRegisteredDate, 'Deposit protected on')) }) },
       progress: stageChanged || !pd.progress ? progress(stage) : pd.progress,
     },
   };

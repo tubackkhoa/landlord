@@ -177,7 +177,7 @@ const TENANCY_FIELDS = [f('type', 'Tenancy type', 'select', { ...req, options: [
   // assured tenancies have no fixed term, so a new one has no end date; "ending" dates are only for tenancies that exist
   f('endDate', 'Contract end date', 'date', { show: (v, row) => v.type === 'AST' || !!row?.tenancy.endDate }),
   f('tenancyEndDate', 'Tenancy end date (only if it is ending)', 'date', { show: (v, row) => !!row }),
-  f('monthlyRent', 'Monthly rent (£)', 'number', req), f('deposit', 'Security deposit (£)', 'number'), f('holdingDeposit', 'Holding deposit already paid (£, optional)', 'number'), f('depositProvider', 'Deposit held with', 'select'),
+  f('monthlyRent', 'Monthly rent (£)', 'number', req), f('deposit', 'Security deposit (£)', 'number'), f('holdingDeposit', 'Holding deposit already paid (£, optional)', 'number'), f('depositProvider', 'Deposit held with', 'select'), f('depositRegisteredDate', 'Deposit protected on', 'date', { show: (v, row) => !!row }),
   // assured tenancies carry on instead of being renewed
   f('isRenewal', 'This is a renewal', 'checkbox', { show: (v, row) => !!row && (v.type === 'AST' || row.tenancy.isRenewal) })];
 const TENANT_FIELDS = [f('title', 'Title', 'select', { options: [['', '–'], ...TITLES.map(x => [x, x])] }), f('forename', 'First name', 'text', req), f('surname', 'Last name', 'text', req)];
@@ -188,7 +188,7 @@ function TenancyModal({ d: { mode, row, preset }, close, done }) {
   const [v, setV] = useState(() => {
     if (mode !== 'edit') return { type: 'ASSURED', stage: 1, startDate: today(), depositProvider: 'DPS Custodial', deposit: '', tenants: [{ key: 1 }], ...preset };
     const t = row.tenancy, d = row.detail || {};
-    return { propertyId: row.property.id, type: t.type, stage: t.stage === 4 ? 3 : t.stage, startDate: day(t.startDate), endDate: day(t.endDate), tenancyEndDate: day(t.tenancyEndDate), monthlyRent: (d.main?.monthlyRentalAmount?.amount ?? 0) / 100, deposit: d.deposit?.amount ?? '', holdingDeposit: (d.main?.holdingDepositTotalAmount?.amount ?? 0) / 100 || '', depositProvider: d.deposit?.provider || '', isRenewal: t.isRenewal,
+    return { propertyId: row.property.id, type: t.type, stage: t.stage === 4 ? 3 : t.stage, startDate: day(t.startDate), endDate: day(t.endDate), tenancyEndDate: day(t.tenancyEndDate), monthlyRent: (d.main?.monthlyRentalAmount?.amount ?? 0) / 100, deposit: d.deposit?.amount ?? '', holdingDeposit: (d.main?.holdingDepositTotalAmount?.amount ?? 0) / 100 || '', depositProvider: d.deposit?.provider || '', depositRegisteredDate: day(d.deposit?.registeredDate), isRenewal: t.isRenewal,
       tenants: (d.tenants || []).map(x => ({ id: x.id, title: x.contactDetails?.title || '', forename: x.contactDetails?.forename, surname: x.contactDetails?.surname, email: x.email, phone: x.contactDetails?.phone || '', needsGuarantor: x.needsGuarantor })) };
   });
   const set = (k, x) => setV(o => ({ ...o, [k]: x, ...(adding && k === 'monthlyRent' && { deposit: follow(o.deposit, maxDeposit(o.monthlyRent), maxDeposit(x)) }) }));

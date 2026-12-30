@@ -95,6 +95,7 @@ server/
   audit.js            Activity log of an agency's accounts
   accounts.js         Agent accounts; passwords.js hashes them and limits guesses
   documents.js        Documents a tenant must get: the checklist, the agency's standard ones, email attachments
+  notify.js           Emails the agency when something waits for it
   references.js       The tenant's reference form
   logins.js           Tenants' and landlords' passwords, and the emailed links to choose one
   oauth-relay.js      Passes Google/Facebook answers from the shared address to the right agency

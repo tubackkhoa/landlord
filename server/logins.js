@@ -1,9 +1,11 @@
+// Forgotten passwords of agents use the same links (their passwords are in accounts.js).
 // Email and password sign-in for tenants and landlords, next to social login (oauth.js). A password belongs to an email
 // address, not to a record: what someone sees still depends on the records with that address (userFor in auth.js).
 // It can only be chosen through a link sent to the address, which proves it is theirs. The same link replaces a forgotten one.
 import crypto from 'node:crypto';
 import { agency, db } from './db.js';
 import { createSession, sessionCookie, userFor } from './auth.js';
+import { accountByLogin, agentUser, changeOwnPassword, endSessions } from './accounts.js';
 import { isEmail } from './crud.js';
 import { gmailStatus, sendGmail } from './gmail.js';
 import { passwordLinkMessage } from './mail.js';
@@ -28,20 +30,33 @@ export async function personSignIn(role, email, password) {
   return { user, email };
 }
 
+const personRole = (role, email) => [role, ...PEOPLE].find(r => userFor(r, email)); // someone may have picked the wrong one of the two
+// An agent types their username or email -> the name they sign in with, if they can sign in and have an address to write to
+function agentLogin(typed) {
+  const row = accountByLogin(typed) || db.prepare("SELECT a.* FROM accounts a JOIN agents g ON g.id = a.agent_id WHERE lower(json_extract(g.data, '$.email')) = ?").get(typed);
+  return row && isEmail(agentUser(row.login)?.email) ? row.login : null;
+}
+async function savePassword(link, password, user) {
+  if (link.role === 'agent') { const a = accountByLogin(link.email); await changeOwnPassword(a, password, user); endSessions(a.login); countTry(`${agency().id}:${a.login.toLowerCase()}`, true); return; }
+  db.prepare('INSERT INTO logins (email, password, changed_at) VALUES (?, ?, ?) ON CONFLICT (email) DO UPDATE SET password = excluded.password, changed_at = excluded.changed_at').run(link.email, await hashPassword(password), new Date().toISOString());
+  db.prepare("DELETE FROM sessions WHERE role IN ('tenant', 'landlord') AND lower(email) = ?").run(link.email); // signed out everywhere else
+  countTry(triesKey(link.email), true);
+}
+
 export function loginRoutes(app) {
   // The answer is the same whether or not the address is known, so it doesn't reveal who is a tenant here
   app.post('/api/auth/password-link', (req, res) => {
     const { role } = req.body || {}, email = clean(req.body?.email);
-    if (!PEOPLE.includes(role)) return res.status(400).json({ error: 'role must be tenant or landlord' });
-    if (!isEmail(email)) return res.status(400).json({ error: 'Email is not valid' });
+    if (role !== 'agent' && !PEOPLE.includes(role)) return res.status(400).json({ error: 'role must be agent, tenant or landlord' });
+    if (role === 'agent' ? !email : !isEmail(email)) return res.status(400).json({ error: 'Email is not valid' });
     if (!gmailStatus().ready) return res.status(503).json({ error: "We can't send emails at the moment. Please contact your letting agent" });
     res.json({ ok: true });
     db.prepare('DELETE FROM password_links WHERE expires_at < ?').run(Date.now());
-    const as = [role, ...PEOPLE].find(r => userFor(r, email)); // someone may have picked the wrong one of the two
-    if (!as || db.prepare('SELECT count(*) n FROM password_links WHERE email = ?').get(email).n >= MAX_LINKS) return;
+    const as = role === 'agent' ? 'agent' : personRole(role, email), name = role === 'agent' ? agentLogin(email) : email;
+    if (!as || !name || db.prepare('SELECT count(*) n FROM password_links WHERE email = ? AND role = ?').get(name, as).n >= MAX_LINKS) return;
     const token = crypto.randomBytes(32).toString('base64url');
-    db.prepare('INSERT INTO password_links (token, role, email, expires_at) VALUES (?, ?, ?, ?)').run(hash(token), as, email, Date.now() + LINK_MINUTES * 60e3);
-    sendGmail(passwordLinkMessage(userFor(as, email), token, LINK_MINUTES)).then(r => { if (r.status === 'failed') console.error('password link email failed:', r.error); });
+    db.prepare('INSERT INTO password_links (token, role, email, expires_at) VALUES (?, ?, ?, ?)').run(hash(token), as, name, Date.now() + LINK_MINUTES * 60e3);
+    sendGmail(passwordLinkMessage(userFor(as, name), token, LINK_MINUTES)).then(r => { if (r.status === 'failed') console.error('password link email failed:', r.error); });
   });
 
   app.post('/api/auth/set-password', async (req, res) => {
@@ -49,13 +64,11 @@ export function loginRoutes(app) {
     const find = () => db.prepare('SELECT * FROM password_links WHERE token = ? AND expires_at > ?').get(hash(token), Date.now());
     if (!find()) return gone();
     const problem = passwordProblem(password); if (problem) return res.status(400).json({ error: problem });
-    const stored = await hashPassword(password), link = find(), user = link && userFor(link.role, link.email); // again: it may have been used meanwhile
+    const link = db.prepare('DELETE FROM password_links WHERE token = ? AND expires_at > ? RETURNING *').get(hash(token), Date.now()), user = link && userFor(link.role, link.email);
     if (!user) return gone();
-    db.prepare('INSERT INTO logins (email, password, changed_at) VALUES (?, ?, ?) ON CONFLICT (email) DO UPDATE SET password = excluded.password, changed_at = excluded.changed_at').run(link.email, stored, new Date().toISOString());
-    db.prepare('DELETE FROM password_links WHERE email = ?').run(link.email);
-    db.prepare("DELETE FROM sessions WHERE role IN ('tenant', 'landlord') AND lower(email) = ?").run(link.email); // signed out everywhere else
-    countTry(triesKey(link.email), true);
+    await savePassword(link, password, user);
+    db.prepare('DELETE FROM password_links WHERE email = ? AND (role = ?) = (? = ?)').run(link.email, 'agent', link.role, 'agent');
     res.setHeader('set-cookie', sessionCookie(req, createSession({ role: link.role, email: link.email, provider: 'password' })));
-    res.json({ role: link.role, user });
+    res.json({ role: link.role, user: userFor(link.role, link.email) });
   });
 }

@@ -7,6 +7,7 @@ import { PLATFORM_NAME } from '../../shared/platform';
 import { useApi, api, fmtDate, money, TITLES } from '../lib/api';
 import { ContactCard, FeedbackCard } from '../components/SiteInfo';
 import { useSession } from '../auth/session';
+import { PasswordRow } from '../components/PasswordRow';
 
 // :t in the URL picks one of the signed-in tenant's own tenancies; pages without :t use the newest one
 const useTenant = () => { const { t } = useParams(); return useApi('/tenant/me', { t }); };
@@ -359,6 +360,7 @@ export function TenantSettings() {
     <Page title="My Account">
       <Card>
         <div className="reminder"><span><b style={{ width: 'auto' }}>Contact details</b><div className="muted">{me.tenant.contactDetails.fullname} · {me.tenant.email} · {me.tenant.contactDetails.phone || 'No phone number'}</div></span><Button variant="outline" onClick={() => setPh(me.tenant.contactDetails.phone || '')}>Change phone</Button></div>
+        <PasswordRow />
         <div className="reminder"><span><b>Marketing preferences</b><div className="muted">Set and update your marketing preferences</div></span><Button variant="outline" onClick={() => setMk(true)}>Update</Button></div>
         <div className="reminder"><span><b>Logout</b><div className="muted">Sign out of your account</div></span><Button variant="outline" onClick={async () => { await logout(); nav('/sign-in'); }}>Logout</Button></div>
         <div className="reminder"><span><b>Delete account</b><div className="muted">Submit a request to permanently delete your account and all associated data.</div></span>

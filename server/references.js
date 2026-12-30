@@ -3,6 +3,7 @@
 import { db, repo } from './db.js';
 import { fail, storeFile, tx, validDate } from './crud.js';
 import { today } from './lifecycle.js';
+import { notifyAgency, tenancyPage } from './notify.js';
 import { EMPLOYMENT } from './apply.js';
 
 export const HOUSING = ['Renting', 'Living with family or friends', 'Own home', 'Other'], FILE_TYPES = { id: 'Photo ID', income: 'Proof of income', address: 'Proof of address', other: 'Other' };
@@ -33,8 +34,9 @@ function answers(b) {
 export function tenantReferences(r, { row, reply }) {
   const open = req => { const t = row(req) || fail(404, 'tenancy not found'), x = referencesOf(req.tid); if (t.tenancy.stage > 4) fail(409, 'References for this tenancy are closed'); if (x.submittedAt) fail(409, 'You have already sent this form'); return [t, x]; };
   r.post('/references', tx(req => {
-    const [, x] = open(req), a = answers(req.body); if (!(x.files || []).some(f => f.type === 'id')) fail(400, 'Add a photo of your passport or other ID');
-    save(req.tid, { files: x.files, answers: a, submittedAt: new Date().toISOString() }); return reply(req);
+    const [t, x] = open(req), a = answers(req.body); if (!(x.files || []).some(f => f.type === 'id')) fail(400, 'Add a photo of your passport or other ID');
+    save(req.tid, { files: x.files, answers: a, submittedAt: new Date().toISOString() });
+    notifyAgency('A reference form is ready to check', `${req.user.name} sent their reference form for ${[t.property.address.address1, t.property.address.postcode].filter(Boolean).join(', ')}.`, tenancyPage(t.id)); return reply(req);
   }));
   r.post('/references/files', tx(req => {
     const [t, x] = open(req), b = req.body || {}; if (!Object.hasOwn(FILE_TYPES, b.type)) fail(400, 'Choose what this file is'); if (!b.fileName || !b.data) fail(400, 'File is required');

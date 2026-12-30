@@ -3,6 +3,7 @@
 import { db, origin, repo } from './db.js';
 import { fail, isEmail, newToken, tx } from './crud.js';
 import { applicationMessage } from './mail.js';
+import { notifyAgency } from './notify.js';
 import { gmailStatus, sendGmail } from './gmail.js';
 
 export const EMPLOYMENT = ['Employed', 'Self-employed', 'Student', 'Retired', 'Not working'];
@@ -27,6 +28,7 @@ export function publicForm(app) {
     if (!EMPLOYMENT.includes(b.employment)) fail(400, 'Choose your work situation');
     const answers = { currentAddress: text(b.currentAddress, 'Current address', { max: 400 }), moveInDate: date(b.moveInDate), people: number(b.people, 'People moving in', 30), employment: b.employment, yearlyIncome: number(b.yearlyIncome, 'Yearly income', 1e8), pets: !!b.pets, notes: text(b.notes, 'Notes', { required: false, max: 2000 }) };
     repo.update('applications', a.id, { applicantName: text(b.name, 'Full name'), applicantPhoneNumber: phone, answers, applicationIsComplete: true, completedAt: new Date().toISOString() });
+    notifyAgency('New application', `${a.applicantName} filled in the application form for ${[a.propertyAddress?.line1, a.propertyAddress?.postcode].filter(Boolean).join(', ')}.`, '/company/main/prequal-applications');
     return { ok: true };
   }));
 }

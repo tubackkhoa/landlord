@@ -14,7 +14,7 @@ import { coverage, insuranceOf, isActivePolicy, isEndingSoon, withOccupancy, wit
 import { log } from './audit.js';
 import { productRoutes } from './products.js';
 import { documentRoutes } from './documents.js';
-import { moveInPayment } from './lifecycle.js';
+import { landlordsToSign, moveInPayment, paymentDue } from './lifecycle.js';
 import { rentRoutes } from './rent.js';
 import { portalOf, tenancyActions, tenantRequests } from './tenancy-actions.js';
 import { accessRoutes } from './access.js';
@@ -91,7 +91,7 @@ app.get('/api/dashboard', (req, res) => {
   const renewals = open.filter(t => t.tenancy.isRenewal).length;
   res.json({
     coverage: coverage(), unsignedTerms: repo.all('terms').filter(x => x.status !== 'signed').length, requests: tenantRequests(),
-    unpaidMoveIns: open.filter(t => t.detail?.['move-in-monies/summary']?.outstandingBalance?.amount > 0).length,
+    unpaidMoveIns: open.filter(t => t.detail?.['move-in-monies/summary']?.outstandingBalance?.amount > 0 || (t.detail?.tenants || []).some(x => paymentDue(t, x))).length,
     certStats: { expiredCertificatesCount: certs.expired || 0, expiringCertificatesCount: certs.expiring || 0 },
     endingSoon: ts.filter(isEndingSoon).length,
     counts: { all: open.length, renewals, nonRenewals: open.length - renewals },
@@ -126,7 +126,7 @@ app.get('/api/tenancies/:id/full', (req, res) => {
   if (!t) return res.status(404).json({ error: 'not found' });
   const prop = repo.get('properties', t.property.id);
   const covered = repo.all('policies').some(x => isActivePolicy(x) && (x.tenancyId ? +x.tenancyId === t.id : x.propertyId === t.property.id));
-  res.json({ ...t, covered, portal: portalOf(t), moveInPayment: moveInPayment(t), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
+  res.json({ ...t, covered, portal: portalOf(t), moveInPayment: moveInPayment(t), landlordsToSign: landlordsToSign(t).map(l => l.id), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
 });
 
 app.get('/api/rent-protection/summary', (req, res) => {

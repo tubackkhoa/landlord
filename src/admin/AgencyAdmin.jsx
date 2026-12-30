@@ -30,6 +30,7 @@ function Gate() {
           <p>You're signed in as {session.user.name}, who isn't an admin of this agency. Ask an agency admin for access, or sign in with another account.</p>
           <div className="admin-actions"><a className="btn primary" href="/">Go to the portal</a><Button variant="outline" onClick={logout}>Sign out</Button></div>
         </> : <Form submitLabel="Sign in" fields={[f('username', 'Email or username', 'text', { required: true }), f('password', 'Password', 'password', { required: true })]} onSubmit={v => login('agent', v)} />}
+        {!session.role && <p style={{ margin: '14px 0 0', fontSize: 16 }}><a href="/#/sign-in?role=agent">Forgot your password? Ask for a link on the sign-in page</a></p>}
       </div>
     </div>
   );

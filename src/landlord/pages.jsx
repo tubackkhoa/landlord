@@ -7,6 +7,7 @@ import { ContactCard, hasContact } from '../components/SiteInfo';
 import { api, useApi, fmtDate, money, SERVICE_LEVEL, titleCase, UTILITY_STATUS } from '../lib/api';
 import { readFile } from '../components/crud';
 import { useSession } from '../auth/session';
+import { PasswordRow } from '../components/PasswordRow';
 
 const line = a => [a.line1, a.line2].filter(Boolean).join(', ');
 const full = a => [a.line1, a.line2, a.line3, a.postcode, a.country].filter(Boolean).join(', ');
@@ -294,7 +295,7 @@ export function LandlordSettings() {
   return (
     <Page title="My Account">
       {data?.map(l => <ContactForm key={l.id} landlord={l} many={data.length > 1} onSaved={() => { reload(); refresh(); }} />)}
-      <Card><div className="reminder"><span><b>Logout</b><div className="muted">Sign out of your account</div></span><Button variant="outline" onClick={async () => { await logout(); nav('/sign-in'); }}>Logout</Button></div></Card>
+      <Card><PasswordRow /><div className="reminder"><span><b>Logout</b><div className="muted">Sign out of your account</div></span><Button variant="outline" onClick={async () => { await logout(); nav('/sign-in'); }}>Logout</Button></div></Card>
     </Page>
   );
 }

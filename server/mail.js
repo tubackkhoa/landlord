@@ -2,9 +2,9 @@
 import { agency, origin, repo } from './db.js';
 import { theme } from './branding.js';
 import { textOn } from '../shared/theme.js';
-import { fail, transaction, update } from './crud.js';
+import { fail, isEmail, transaction, update } from './crud.js';
 import { attachStandard, forEmail, GOV_GUIDE } from './documents.js';
-import { nextStep } from './lifecycle.js';
+import { landlordsToSign, nextStep } from './lifecycle.js';
 import { PLATFORM_NAME } from '../shared/platform.js';
 import { gmailRoutes, gmailStatus, sendGmail } from './gmail.js';
 
@@ -31,6 +31,17 @@ export function nextStepMessage(tenancy, tenant, step) {
   const { company, agency, end } = sender(), address = addressOf(tenancy);
   return letter({ agency, company, to: tenant.email, subject: `${step.title}: ${address}`, link: `${origin()}/#/sign-in?${new URLSearchParams({ role: 'tenant', next: step.to })}`, label: 'Sign in and continue', end,
     lines: [greeting(tenant), `The next step for your tenancy at ${address}: ${step.title[0].toLowerCase()}${step.title.slice(1)}. ${step.text}`, `Sign in to your ${PLATFORM_NAME} account with this email address: ${tenant.email}`] });
+}
+const signIn = (role, next) => `${origin()}/#/sign-in?${new URLSearchParams({ role, next })}`;
+const landlordMessage = (l, subject, text, next) => {
+  const { company, agency, end } = sender();
+  return letter({ agency, company, to: l.email, subject, link: signIn('landlord', next), label: 'Read and sign', end, lines: [`Dear ${l.name},`, text, `Sign in to your ${PLATFORM_NAME} account with this email address: ${l.email}. You can choose a password the first time, or continue with Google.`] });
+};
+export const landlordAgreementMessage = (t, l) => landlordMessage(l, `Sign the tenancy agreement: ${addressOf(t)}`, `The tenancy agreement for ${addressOf(t)}, starting on ${day(t.tenancy.startDate)}, is ready for you to read and sign.`, `/landlord-hub/sign/${t.id}`);
+export const termsMessage = (x, l) => landlordMessage(l, `Terms of Business: ${x.address}`, `${sender().name} has sent you Terms of Business for ${x.address} to read and sign.`, `/landlord-hub/terms/${x.id}`);
+export function agencyMessage(to, subject, line, page) {
+  const company = repo.kvGet('company') || {};
+  return letter({ agency: PLATFORM_NAME, company: {}, to, subject, link: signIn('agent', page), label: 'Open', lines: [line], end: `Sent to ${company.name || 'your agency'} by ${PLATFORM_NAME}. To send these to another address, change the tenancy contact email under Manage branch > Company details.` });
 }
 function letter({ agency, company, to, subject, lines, link, label, end, attachments }) {
   const button = theme()?.brand || '#0b7a75';
@@ -61,22 +72,32 @@ const testMessage = () => {
 
 export function mailRoutes(app) {
   gmailRoutes(app, { settingsPage: SETTINGS_PAGE, testMessage });
-  // Emails every tenant on the tenancy; answers with one result per tenant. { type: 'next' } only emails those with something to do
+  // Emails every tenant on the tenancy; answers with one result per person. { type: 'next' } emails only those with something to do, landlords who have to sign too
   app.post('/api/tenancies/:id/emails', async (req, res) => {
     if (!/^\d{1,15}$/.test(req.params.id)) fail(400, 'id must be a whole number');
     let t = repo.get('tenancies', req.params.id) || fail(404, 'not found'); const next = req.body?.type === 'next';
     if (!gmailStatus().ready) fail(503, "Gmail isn't connected yet");
     const withEmail = (t.detail?.tenants || []).filter(x => x.email), tenants = next ? withEmail.filter(x => nextStep(t, x)) : withEmail;
-    if (!tenants.length) fail(400, next ? 'The tenants have nothing to do at the moment' : 'This tenancy has no tenants with an email address');
+    const landlords = next ? landlordsToSign(t).filter(l => isEmail(l.email)) : [];
+    if (!tenants.length && !landlords.length) fail(400, next ? 'Nobody has anything to do at the moment' : 'This tenancy has no tenants with an email address');
     if (!next) t = transaction(() => attachStandard(t, req.user.name)); const files = next ? null : forEmail(t);
     const results = [];
     for (const x of tenants) results.push({ tenantId: x.id, to: x.email, at: new Date().toISOString(), by: req.user.name, about: next ? nextStep(t, x).title : 'Tenancy details and documents', ...(files && { documents: files.attachments.map(a => a.fileName) }), ...await sendGmail(next ? nextStepMessage(t, x, nextStep(t, x)) : inviteMessage(t, x, files)) });
-    for (const r of results) if (r.status === 'failed') console.error(`email for tenancy ${t.id}, tenant ${r.tenantId} failed: ${r.error}`);
+    for (const l of landlords) results.push({ landlordId: l.id, to: l.email, at: new Date().toISOString(), by: req.user.name, about: 'Sign the tenancy agreement', ...await sendGmail(landlordAgreementMessage(t, l)) });
+    for (const r of results) if (r.status === 'failed') console.error(`email for tenancy ${t.id}, ${r.tenantId ? `tenant ${r.tenantId}` : `landlord ${r.landlordId}`} failed: ${r.error}`);
     const now = repo.get('tenancies', t.id); // it may have been edited or deleted while sending
     if (now) transaction(() => {
       repo.update('tenancies', t.id, { detail: { ...now.detail, emails: [...(now.detail?.emails || []), ...results] } });
       if (!next && now.tenancy.stage === 1 && results.some(r => r.status === 'sent')) update('tenancies', t.id, { stage: 2 }, { user: req.user }); // invited, so no longer a draft
     });
     res.json({ results });
+  });
+  // Terms of Business: asks the landlord to sign
+  app.post('/api/terms/:id/email', async (req, res) => {
+    const x = (/^\d{1,15}$/.test(req.params.id) && repo.get('terms', req.params.id)) || fail(404, 'not found'), l = repo.get('landlords', x.landlordId) || fail(404, 'not found');
+    if (x.status === 'signed') fail(409, 'These terms are already signed'); if (!gmailStatus().ready) fail(503, "Gmail isn't connected yet"); if (!isEmail(l.email)) fail(400, 'This landlord has no valid email address');
+    const out = await sendGmail(termsMessage(x, l)); if (out.status !== 'sent') fail(502, `The email could not be sent: ${out.error}`);
+    if (repo.get('terms', x.id)) repo.update('terms', x.id, { emailedAt: new Date().toISOString() });
+    res.json({ sentTo: l.email });
   });
 }

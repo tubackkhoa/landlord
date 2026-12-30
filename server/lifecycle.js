@@ -52,6 +52,10 @@ export function moveInPayment(t) {
   return { rent, deposit, holding, total: Math.max(0, Math.round((rent + deposit - holding) * 100) / 100), receivedAt: t.detail?.moveIn?.receivedAt || null };
 }
 export const paymentDue = (t, x) => { const p = moveInPayment(t); return isOurs(t) && [6, 7].includes(t.tenancy.stage) && !!x.signedAt && !p.receivedAt && p.total > 0; };
+// The landlords who still have to sign the agreement. tenancy.landlords follows the order of the property's landlords
+export const landlordsToSign = t => (!canSignNow(t) || t.tenancy.landlordSigningContract === false || t.tenancy.contractSignedByLandlord ? [] : (repo.get('properties', t.property.id)?.landlordIds || []).filter((id, i) => !t.tenancy.landlords?.[i]?.signed).map(id => repo.get('landlords', id)).filter(Boolean));
+// The law gives 30 days from receiving a deposit to protect it and tell the tenants how
+export const depositDeadline = t => (t.detail?.moveIn?.receivedAt && t.detail.deposit?.amount > 0 && !t.detail.deposit.registeredDate ? new Date(Date.parse(t.detail.moveIn.receivedAt) + 30 * 864e5).toISOString().slice(0, 10) : null);
 // What one tenant (a row of detail.tenants) has to do now, or null while they wait for the agent
 export function nextStep(t, x) {
   const { stage } = t.tenancy;
