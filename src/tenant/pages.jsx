@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FaClock, FaCheckCircle, FaChevronRight, FaWifi, FaExclamationCircle } from 'react-icons/fa';
 import { Page, Card, Tabs, Button, Badge, Modal, DataTable, NotFound } from '../components/ui';
-import { site, useApi, api, fmtDate, money, TITLES } from '../lib/api';
+import { PLATFORM_NAME } from '../../shared/platform';
+import { useApi, api, fmtDate, money, TITLES } from '../lib/api';
 import { ContactCard, FeedbackCard } from '../components/SiteInfo';
 import { useSession } from '../auth/session';
 
@@ -60,9 +61,8 @@ export function TenantHome() {
   );
 }
 
-const DOC_NAMES = { agreement: 'Tenancy agreement', guide: 'Tenancy guide', other: 'Other document' };
-const STEPS = ['Application', 'Referencing', 'Sign', 'Complete'];
-const stepIndex = ({ tenancy, tenant: { stage, allSigned } }) => (tenancy.stage === 6 ? 4 : stage <= 2 ? 0 : ![5, 7].includes(tenancy.stage) ? 1 : allSigned ? 3 : 2); // 6 = complete, 5/7 = final signing
+const STEPS = ['Application', 'Referencing', 'Sign', 'Pay', 'Complete'];
+const stepIndex = ({ tenancy, tenant: { stage, allSigned }, moveInMonies: m }) => (m?.shouldPay ? 3 : tenancy.stage === 6 ? 5 : stage <= 2 ? 0 : ![5, 7].includes(tenancy.stage) ? 1 : tenancy.stage === 5 || !allSigned ? 2 : 4); // 6 = complete, 5/7 = final signing
 
 export function TenancyHome() {
   const { tab = 'overview' } = useParams();
@@ -73,7 +73,7 @@ export function TenancyHome() {
   const t = me.tenant.id, cur = stepIndex(me), docs = me.documents, pay = me.moveInMonies?.shouldPay;
   return (
     <Page>
-      <h1>Hi {me.tenant.contactDetails.forename}, welcome to {site.agency.name}! 👋</h1>
+      <h1>Hi {me.tenant.contactDetails.forename}, welcome to {PLATFORM_NAME}! 👋</h1>
       <Card>
         <div className="tenant-steps">
           {STEPS.map((s, i) => (
@@ -83,14 +83,13 @@ export function TenancyHome() {
             </div>
           ))}
         </div>
-        {cur === 0 && <div className="alert" style={{ borderColor: 'var(--line)' }}>
-          <div><b>Continue your tenancy application</b><div className="muted">There are a few things you need to do to progress your tenancy application.</div></div>
-          <Button onClick={() => nav(`/tenant-application-preview/${t}`)}>Continue tenancy application</Button>
-        </div>}
-        {me.canSign && <div className="alert"><div><b>Sign your tenancy agreement</b><div className="muted">Read the agreement and sign it to go ahead.</div></div><Button onClick={() => nav(`/tenant/${t}/sign`)}>Read and sign</Button></div>}
+        {me.next && <div className="alert"><div><b>Next: {me.next.title}</b><div className="muted">{me.next.text}</div></div><Button onClick={() => nav(me.next.to)}>Continue</Button></div>}
+        {!me.next && cur === 0 && <div className="alert"><div><b>Complete your tenancy application</b></div><Button onClick={() => nav(`/tenant-application-preview/${t}`)}>Continue</Button></div>}
+        {!me.next && cur === 1 && <p className="muted">{me.state.references?.passedAt ? 'Your references are accepted. Next, your agent prepares the tenancy agreement for you to sign.' : 'Your agent is checking your references. Next, you sign the tenancy agreement here.'}</p>}
         {me.waitingForAgreement && <p className="muted">Your agent is preparing the tenancy agreement. You can sign it here soon.</p>}
-        {cur === 3 && !pay && <p className="muted">You have signed. Your agent completes the tenancy when everyone has signed.</p>}
-        {pay && <div className="alert"><div><b>Pay your move in monies</b></div><Button onClick={() => nav(`/tenant_contract_signed/${t}`)}>See how to pay</Button></div>}
+        {cur === 2 && me.tenant.allSigned && <p className="muted">You have signed. We are waiting for the others to sign.</p>}
+        {cur === 4 && <p className="muted">Everyone has signed. Your agent completes the tenancy.</p>}
+        {pay && me.next?.key !== 'pay' && <div className="alert"><div><b>Pay your move in monies</b></div><Button onClick={() => nav(`/tenant_contract_signed/${t}`)}>See how to pay</Button></div>}
       </Card>
       <Tabs items={[{ to: `/tenant/${t}/tenancy-home/overview`, label: 'Overview' }, { to: `/tenant/${t}/tenancy-home/documents`, label: 'Documents' }]} />
       {tab === 'overview' ? (
@@ -101,7 +100,7 @@ export function TenancyHome() {
             <div className="kv"><div className="label">Start date</div>{fmtDate(me.summary?.startDate)}</div>
             {me.summary?.endDate && <div className="kv"><div className="label">End date</div>{fmtDate(me.summary.endDate)}</div>}
             {me.tenancy?.coTenants.length > 0 && <div className="kv"><div className="label">Living with</div>{me.tenancy.coTenants.join(', ')}</div>}
-            <div className="kv"><div className="label">Holding deposit</div>{gbp(me.tenant.holdingDeposit)}</div>
+            {me.tenant.holdingDeposit > 0 && <div className="kv"><div className="label">Holding deposit</div>{gbp(me.tenant.holdingDeposit)}</div>}
             <div className="kv"><div className="label">Security deposit</div>{gbp(me.tenant.securityDeposit)}</div>
             <div className="kv"><div className="label">Agent</div>{me.agent?.companyName}<div className="muted">{me.agent?.contactDetails?.fullname}</div></div>
             {(me.tenant.needsGuarantor || me.state.guarantor) && <div className="kv"><div className="label">Guarantor</div>{me.tenant.guarantorName || <Link to={`/provide-guarantor/${t}`}>{me.state.guarantor ? 'View guarantor request' : 'Provide a guarantor'}</Link>}</div>}
@@ -118,7 +117,7 @@ export function TenancyHome() {
         <Card title="Documents">
           <DataTable rows={docs} empty="No documents yet" columns={[
             { key: 'n', title: 'Document', render: r => <a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> },
-            { key: 't', title: 'Type', render: r => DOC_NAMES[r.type] }]} />
+            { key: 't', title: 'Type', render: r => r.kind }]} />
         </Card>
       )}
       <MissingInfo me={me} reload={reload} />
@@ -151,7 +150,7 @@ export function ActionCentre() {
 }
 
 const APP_STEPS = [
-  ['yourDetails', 'Confirm contact details'], ['tenancyDocuments', 'Read your tenancy agreement'], ['tenancyGuide', 'Read and sign your Tenancy Guide'],
+  ['yourDetails', 'Confirm contact details'], ['tenancyDocuments', 'Read the terms of your tenancy'], ['tenancyGuide', 'Read and sign your Tenancy Guide'],
   ['metadata', 'Help us get to know you'], ['marketingPreferences', 'Confirm your marketing preferences'],
 ];
 
@@ -190,8 +189,8 @@ export function Application() {
     if (i < steps.length - 1) setI(i + 1); else nav(`/tenant-application-completed/${me.tenant.id}`);
   });
   const inp = (k, l, type = 'text') => <label key={k}>{l}<input className="input" type={type} value={v[k] ?? ''} onChange={set(k)} /></label>;
-  const chk = (k, l) => <label key={k} style={{ flexDirection: 'row', gap: 10 }}><input type="checkbox" checked={!!v[k]} onChange={set(k)} /> {l}</label>;
-  const mchk = (k, l) => <label key={k} style={{ flexDirection: 'row', gap: 10 }}><input type="checkbox" checked={!!v.marketing?.[k]} onChange={e => setV({ ...v, marketing: { ...v.marketing, [k]: e.target.checked } })} /> {l}</label>;
+  const chk = (k, l) => <label key={k} className="check wide"><input type="checkbox" checked={!!v[k]} onChange={set(k)} /> {l}</label>;
+  const mchk = (k, l) => <label key={k} className="check wide"><input type="checkbox" checked={!!v.marketing?.[k]} onChange={e => setV({ ...v, marketing: { ...v.marketing, [k]: e.target.checked } })} /> {l}</label>;
   return (
     <Page>
       <div className="steps">{steps.map(([k, l], n) => <div key={k} className={n === i ? 'active' : ''}><span>{n + 1}</span>{l}</div>)}</div>
@@ -201,8 +200,8 @@ export function Application() {
             <label key="t">Title<select className="input" value={v.title || ''} onChange={set('title')}>{['', ...TITLES].map(o => <option key={o} value={o}>{o || 'Choose title'}</option>)}</select></label>,
             inp('firstName', 'First Name'), inp('lastName', 'Last Name'), <label key="email">Email<input className="input" type="email" value={v.email ?? ''} disabled title="This is the email you sign in with. Contact your agent to change it." /></label>, inp('phoneNumber', 'Phone Number', 'tel')]}
           {key === 'tenancyDocuments' && <div style={{ gridColumn: '1/-1' }}>
-            <p>Please read your tenancy agreement before continuing. You sign it later.</p>{docs('agreement')}
-            {chk('reviewed', 'I have read my tenancy agreement')}</div>}
+            <p>Please read the terms of your tenancy before continuing. You sign the agreement later.</p>{docs('terms')}{docs('agreement')}
+            {chk('reviewed', 'I have read these terms')}</div>}
           {key === 'tenancyGuide' && <div style={{ gridColumn: '1/-1' }}>
             <p>The Tenancy Guide explains how your tenancy works. Type your full name to sign it.</p>{docs('guide')}{inp('signature', 'Signature (full name)')}</div>}
           {key === 'metadata' && [chk('isStudent', 'I am a student'), chk('firstTimeRenting', 'This is my first time renting'), chk('utilitiesHelp', 'I would like help setting up my utilities'),
@@ -226,9 +225,9 @@ export function ApplicationCompleted() {
   return (
     <Page><Card className="narrow promo">
       <h1>You've completed your first step</h1>
-      <p>We'll be in touch shortly to get you started on the next steps in the process.</p>
+      <p>{me.next ? <>Next: <b>{me.next.title}</b>. {me.next.text}</> : 'Your agent has what they need for now. Your homepage shows the next step when it is ready.'}</p>
       <p className="muted">You can access your account at any time to complete any outstanding actions. In the meantime, if you have any questions, please contact your agent.</p>
-      <Link to={`/tenant/${me.tenant.id}/tenancy-home/overview`}><Button>Go to my homepage</Button></Link>
+      <p style={{ display: 'flex', gap: 10 }}>{me.next && <Link to={me.next.to}><Button>Continue</Button></Link>}<Link to={`/tenant/${me.tenant.id}/tenancy-home/overview`}><Button variant={me.next ? 'ghost' : 'primary'}>Go to my homepage</Button></Link></p>
     </Card></Page>
   );
 }
@@ -269,12 +268,19 @@ export function ContractSigned() {
   const { data: me, error } = useTenant();
   const nav = useNavigate();
   if (!me) return loading(error);
-  const mim = me.moveInMonies || {}, home = `/tenant/${me.tenant.id}/tenancy-home/overview`;
+  const mim = me.moveInMonies || {}, bank = mim.openBankingDetails || {}, parts = mim.parts, home = `/tenant/${me.tenant.id}/tenancy-home/overview`;
   return (
     <Page title="Final steps">
       <Card><FinalSteps active="Pay" /></Card>
       <Card title={mim.shouldPay ? 'Pay your move in monies' : 'Nothing to pay'}>
-        {mim.shouldPay ? <p>{mim.amountOutstanding > 0 && <>Amount due: <b>{gbp(mim.amountOutstanding)}</b>. </>}Payment reference: <b>{mim.openBankingDetails?.paymentReference}</b>{mim.openBankingDetails?.accountName ? <> to {mim.openBankingDetails.accountName}</> : '. Your agent will confirm the account to pay.'}</p> : <p>You have no outstanding payments.</p>}
+        {parts ? <>
+          <div className="kv"><div className="label">First month's rent</div>{gbp(parts.rent)}</div><div className="kv"><div className="label">Security deposit</div>{gbp(parts.deposit)}</div>
+          {parts.holding > 0 && <div className="kv"><div className="label">Holding deposit already paid</div>−{gbp(parts.holding)}</div>}
+          <div className="kv"><div className="label">Total{me.tenancy.coTenants.length > 0 && ' for all tenants together'}</div><b>{gbp(parts.total)}</b></div>
+          {bank.accountNumber ? <div className="kv"><div className="label">Pay to</div>{bank.accountName}<div>Account {bank.accountNumber} · Sort code {bank.sortCode}</div></div> : <p>Your agent will tell you which account to pay.</p>}
+          <div className="kv"><div className="label">Payment reference</div><b>{bank.paymentReference}</b></div>
+          <p className="muted">Pay by bank transfer. This page changes when your agent has received it. If anyone sends you other bank details, call your agent before you pay.</p>
+        </> : mim.shouldPay ? <p>{mim.amountOutstanding > 0 && <>Amount due: <b>{gbp(mim.amountOutstanding)}</b>. </>}Payment reference: <b>{mim.openBankingDetails?.paymentReference}</b>{mim.openBankingDetails?.accountName ? <> to {mim.openBankingDetails.accountName}</> : '. Your agent will confirm the account to pay.'}</p> : <p>You have no outstanding payments.</p>}
         <Button onClick={() => nav(home)}>Go to my homepage</Button>
       </Card>
     </Page>
@@ -376,5 +382,5 @@ export function TenantSettings() {
 }
 function MarketingForm({ initial, onSave }) {
   const [v, setV] = useState(initial || {});
-  return <div className="form">{['email', 'sms', 'phone'].map(k => <label key={k} style={{ flexDirection: 'row', gap: 10 }}><input type="checkbox" checked={!!v[k]} onChange={e => setV({ ...v, [k]: e.target.checked })} /> {k.toUpperCase()}</label>)}<Button onClick={() => onSave(v)}>Save</Button></div>;
+  return <div className="form">{['email', 'sms', 'phone'].map(k => <label key={k} className="check"><input type="checkbox" checked={!!v[k]} onChange={e => setV({ ...v, [k]: e.target.checked })} /> {k.toUpperCase()}</label>)}<Button onClick={() => onSave(v)}>Save</Button></div>;
 }

@@ -162,7 +162,13 @@ select.input { background: #fff; }
 .ll-docs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .ll-more { font-weight: 700; color: #1b2b3a; }
 .ll-details { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 24px; margin-top: 12px; } .ll-details h4 { margin: 0 0 6px; }
-label.check { display: flex; gap: 8px; align-items: center; }
+label.check, .form label.check, .form-grid label.check { display: flex; flex-direction: row; gap: 10px; align-items: center; font-weight: 400; }
+label.check input { flex: none; width: 18px; height: 18px; margin: 0; }
+.form-grid .wide { grid-column: 1 / -1; }
+.doc-row > span:first-child { flex: 1; min-width: 0; }
+.doc-row > .badge { flex: none; width: auto; min-width: 0; font-size: 13px; }
+.add-file { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.add-file .input { width: auto; }
 
 /* ---------- responsive ---------- */
 .menu-btn { display: none; margin-right: auto; background: none; border: 0; font-size: 22px; padding: 8px; cursor: pointer; color: var(--text); }

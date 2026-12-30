@@ -292,7 +292,7 @@ const setCertificate = (propertyId, certificateType, certificateExpiresAt) => {
   c ? save('certificates', c.id, { certificateExpiresAt, landlordUpload: undefined }) : create('certificates', { propertyId, certificateType, certificateExpiresAt });
 };
 const latestExpiry = (files, type) => files.findLast(f => f.fileType === type)?.expiresAt || null;
-function storeFile(b, { propertyId = null, tenancyId = null }) {
+export function storeFile(b, { propertyId = null, tenancyId = null }) {
   const fileName = String(b.fileName).trim().slice(0, 200), mime = MIME[fileName.split('.').pop().toLowerCase()] || fail(400, 'Upload a PDF, image or Word document');
   const content = Buffer.from(String(b.data).replace(/^data:[^,]*,/, ''), 'base64'); if (!content.length) fail(400, 'The file is empty');
   if (content.length > 10e6) fail(400, 'Files can be up to 10 MB');
@@ -329,7 +329,7 @@ export function removeDocument(propertyId, fileId) {
 }
 
 // ---- Tenancy documents (detail.files): the agreement that everyone signs, the tenancy guide, and others. Tenants see all of them, landlords the agreement ----
-const TENANCY_DOCS = ['agreement', 'guide', 'other'];
+const TENANCY_DOCS = ['agreement', 'terms', 'guide', 'deposit', 'other'];
 const docsTenancy = id => repo.get('tenancies', checkId(id)) || fail(404, 'not found');
 const saveTenancyFiles = (t, files) => save('tenancies', t.id, { detail: { ...t.detail, files } });
 const keepSigned = t => { if (agreementOf(t) && hasSignature(t)) fail(409, 'People have already signed this agreement. To replace it, first set the status back to Referencing, which clears the signatures.'); };

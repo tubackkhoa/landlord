@@ -13,6 +13,8 @@ import { crudRoutes, CLAIM_STATUS, inUse, isEmail, tx } from './crud.js';
 import { coverage, insuranceOf, isActivePolicy, isEndingSoon, withOccupancy, withPolicyStatus } from './lifecycle.js';
 import { log } from './audit.js';
 import { productRoutes } from './products.js';
+import { documentRoutes } from './documents.js';
+import { moveInPayment } from './lifecycle.js';
 import { rentRoutes } from './rent.js';
 import { portalOf, tenancyActions, tenantRequests } from './tenancy-actions.js';
 import { accessRoutes } from './access.js';
@@ -124,7 +126,7 @@ app.get('/api/tenancies/:id/full', (req, res) => {
   if (!t) return res.status(404).json({ error: 'not found' });
   const prop = repo.get('properties', t.property.id);
   const covered = repo.all('policies').some(x => isActivePolicy(x) && (x.tenancyId ? +x.tenancyId === t.id : x.propertyId === t.property.id));
-  res.json({ ...t, covered, portal: portalOf(t), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
+  res.json({ ...t, covered, portal: portalOf(t), moveInPayment: moveInPayment(t), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
 });
 
 app.get('/api/rent-protection/summary', (req, res) => {
@@ -141,6 +143,7 @@ function certStats() {
 app.get('/api/certificates-stats', (req, res) => res.json(certStats()));
 productRoutes(app);
 rentRoutes(app);
+documentRoutes(app);
 tenancyActions(app);
 applicationRoutes(app);
 const sendCsv = (res, name, rows) => {

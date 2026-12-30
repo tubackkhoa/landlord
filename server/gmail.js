@@ -62,20 +62,24 @@ function word(text) {
   return parts.map(p => `=?UTF-8?B?${Buffer.from(p).toString('base64')}?=`).join('\r\n ');
 }
 const ADDRESS = /^[^\s@<>,;:"\\()[\]]+@[^\s@<>,;:"\\()[\]]+$/; // one plain address, so nothing can be added to the headers
-export function mime({ from, fromName, to, replyTo, subject, text, html }) {
+export function mime({ from, fromName, to, replyTo, subject, text, html, attachments = [] }) {
   if (!ADDRESS.test(to)) throw new Error('That email address is not valid');
-  const b = 'b' + crypto.randomBytes(12).toString('hex');
+  const b = 'b' + crypto.randomBytes(12).toString('hex'), outer = 'm' + b;
   const part = (type, s) => `--${b}\r\nContent-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(s).toString('base64').replace(/.{76}/g, '$&\r\n')}\r\n`;
-  return [`From: ${word(fromName)} <${from}>`, `To: ${to}`, ...(ADDRESS.test(replyTo || '') ? [`Reply-To: ${replyTo}`] : []), `Subject: ${word(subject)}`, 'MIME-Version: 1.0', `Content-Type: multipart/alternative; boundary=${b}`, '', ''].join('\r\n')
-    + part('text/plain', text) + part('text/html', html) + `--${b}--\r\n`;
+  const file = a => `--${outer}\r\nContent-Type: ${a.mime}\r\nContent-Disposition: attachment; filename*=UTF-8''${encodeURIComponent(a.fileName).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())}\r\nContent-Transfer-Encoding: base64\r\n\r\n${a.content.toString('base64').replace(/.{76}/g, '$&\r\n')}\r\n`;
+  return [`From: ${word(fromName)} <${from}>`, `To: ${to}`, ...(ADDRESS.test(replyTo || '') ? [`Reply-To: ${replyTo}`] : []), `Subject: ${word(subject)}`, 'MIME-Version: 1.0', ...(attachments.length ? [`Content-Type: multipart/mixed; boundary=${outer}`, '', `--${outer}`] : []), `Content-Type: multipart/alternative; boundary=${b}`, '', ''].join('\r\n')
+    + part('text/plain', text) + part('text/html', html) + `--${b}--\r\n` + (attachments.length ? attachments.map(file).join('') + `--${outer}--\r\n` : '');
 }
 
 // -> { status: 'sent', providerId } or { status: 'failed', error }
 export async function sendGmail(message) {
   try {
     const token = await accessToken();
-    const raw = Buffer.from(mime({ ...message, from: account().email })).toString('base64url');
-    const r = await post('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', JSON.stringify({ raw }), { authorization: `Bearer ${token}`, 'content-type': 'application/json' });
+    const content = Buffer.from(mime({ ...message, from: account().email })), authorization = `Bearer ${token}`;
+    // the plain call only takes small messages; attachments go through Gmail's upload address
+    const r = message.attachments?.length
+      ? await fetch('https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media', { method: 'POST', body: content, headers: { authorization, 'content-type': 'message/rfc822' }, signal: AbortSignal.timeout(60000) })
+      : await post('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', JSON.stringify({ raw: content.toString('base64url') }), { authorization, 'content-type': 'application/json' });
     const out = await r.json().catch(() => ({}));
     if (r.status === 401) access = null;
     return r.ok ? { status: 'sent', providerId: out.id } : { status: 'failed', error: out.error?.message || `Gmail answered ${r.status}` };

@@ -1,7 +1,8 @@
 // What agents do with a tenancy besides editing it: answer what tenants asked for in their portal, and review the rent.
 import { repo } from './db.js';
 import { fail, tx, update, validDate } from './crud.js';
-import { tenantState, tenantSteps, today } from './lifecycle.js';
+import { decideReferences } from './references.js';
+import { moveInPayment, nextStep, tenantState, tenantSteps, today } from './lifecycle.js';
 
 const tenancyOf = req => (/^\d{1,15}$/.test(req.params.id) && repo.get('tenancies', req.params.id)) || fail(404, 'not found');
 const tenantOf = (req, t) => (t.detail?.tenants || []).find(x => String(x.id) === req.params.tid) || fail(404, 'not found');
@@ -9,7 +10,7 @@ const saveDetail = (t, patch) => repo.update('tenancies', t.id, { detail: { ...t
 const sameEmail = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
 
 // Per tenant: their application answers, guarantor and deletion request
-export const portalOf = t => Object.fromEntries((t.detail?.tenants || []).map(x => { const s = tenantState(x.id); return [x.id, { steps: tenantSteps(t), application: s.application || {}, guarantor: s.guarantor || null, deleteRequestedAt: s.deleteRequestedAt || null }]; }));
+export const portalOf = t => Object.fromEntries((t.detail?.tenants || []).map(x => { const s = tenantState(x.id); return [x.id, { steps: tenantSteps(t), application: s.application || {}, references: s.references || null, next: nextStep(t, x)?.key || null, guarantor: s.guarantor || null, deleteRequestedAt: s.deleteRequestedAt || null }]; }));
 
 // Everything tenants are waiting for, for the home page
 export const tenantRequests = () => repo.all('tenancies').flatMap(t => (t.detail?.tenants || []).flatMap(x => {
@@ -36,6 +37,12 @@ export function tenancyActions(app) {
     const { email } = tenantOf(req, tenancyOf(req));
     for (const t of repo.all('tenancies')) for (const x of t.detail?.tenants || []) if (sameEmail(x.email, email)) { const { deleteRequestedAt, ...rest } = tenantState(x.id); if (deleteRequestedAt) repo.kvSet(`tenant_state:${x.id}`, rest); }
     return { ok: true };
+  }));
+
+  app.post('/api/tenancies/:id/tenants/:tid/references', tx(req => { decideReferences(tenantOf(req, tenancyOf(req)).id, req.body, req.user.name); return { ok: true }; }));
+  app.put('/api/tenancies/:id/move-in-payment', tx(req => { // the agent saw the first rent and deposit arrive (or takes that back)
+    const t = tenancyOf(req); if (typeof req.body?.received !== 'boolean') fail(400, 'received must be true or false');
+    saveDetail(t, { moveIn: req.body.received ? { receivedAt: new Date().toISOString(), receivedBy: req.user.name, amount: moveInPayment(t).total } : undefined }); return { ok: true };
   }));
 
   app.put('/api/tenancies/:id/rent-review', tx(req => { // start or change

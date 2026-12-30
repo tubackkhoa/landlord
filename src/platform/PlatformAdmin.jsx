@@ -20,7 +20,7 @@ export default function PlatformAdmin() {
 function Login({ onDone }) {
   return (
     <div className="platform-login">
-      <Card title="SmartProp admin">
+      <Card title="Smart Props admin">
         <p className="muted">Sign in to manage agencies.</p>
         <Form submitLabel="Sign in" fields={[{ name: 'username', label: 'Username', required: true }, { name: 'password', label: 'Password', type: 'password', required: true }]}
           onSubmit={async v => { await api('/platform/login', { method: 'POST', body: v }); onDone(); }} />
@@ -38,7 +38,7 @@ function Agencies({ onSignOut, onExpired }) {
   const open = kind => agency => setDialog({ kind, agency });
   return (
     <div className="platform">
-      <header className="platform-bar"><b>SmartProp admin</b><Button variant="ghost" onClick={onSignOut}>Sign out</Button></header>
+      <header className="platform-bar"><b>Smart Props admin</b><Button variant="ghost" onClick={onSignOut}>Sign out</Button></header>
       <Page title="Agencies" sub="Each agency has its own address, accounts and data." actions={<Button onClick={() => setDialog({ kind: 'add' })}>Add agency</Button>}>
         <Card>
           <div className="toolbar"><input className="input" aria-label="Search agencies" placeholder="Search..." value={q} onChange={e => setQ(e.target.value)} /></div>

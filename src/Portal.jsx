@@ -21,6 +21,7 @@ import { MySettings, ManageBranch, Search } from './pages/Misc';
 // tenant
 import TenantLayout from './tenant/TenantLayout';
 import * as T from './tenant/pages';
+import { References } from './tenant/References';
 // landlord
 import LandlordLayout from './landlord/LandlordLayout';
 import * as LL from './landlord/pages';
@@ -88,6 +89,7 @@ export default function Portal() { return (
           <Route path="/tenant-application-preview/:t" element={<T.ApplicationPreview />} />
           <Route path="/tenant-application/:t" element={<T.Application />} />
           <Route path="/tenant-application-completed/:t" element={<T.ApplicationCompleted />} />
+          <Route path="/tenant-references/:t" element={<References />} />
           <Route path="/tenant_contract_signed/:t" element={<T.ContractSigned />} />
           <Route path="/broadband/:t" element={<T.Broadband />} />
           <Route path="/provide-guarantor/:t" element={<T.ProvideGuarantor />} />

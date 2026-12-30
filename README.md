@@ -1,4 +1,4 @@
-# SmartProp
+# Smart Props
 
 One app that runs the lettings portals of many agencies. Each agency has its own address, its own data and its own agent accounts; they only share the code.
 
@@ -40,7 +40,9 @@ Applications have a public form (`#/apply/<token>`) that agents email or copy. R
 
 ## Emails to tenants
 
-Agents can email tenants a sign-in link when adding a tenancy, and again from the tenancy page, where the result for each tenant is shown. Emails are sent from a Gmail account through the Gmail API, because the server's host blocks SMTP. To set it up:
+Creating a tenancy sends nothing. On its page the agent clicks **Contact tenants**, checks the details and the list of documents that tenants in England must get (`server/documents.js`), and sends the first email with those documents attached. The agency's own Tenancy Guide is added once, under Manage branch > Tenant documents; without it tenants get a link to the GOV.UK guide. Later emails tell each tenant their next step (`nextStep` in `server/lifecycle.js`): application, reference form, signing, first payment. The tenancy page shows the result for each tenant.
+
+ Emails are sent from a Gmail account through the Gmail API, because the server's host blocks SMTP. To set it up:
 
 1. In the Google Cloud project used for social login, enable the Gmail API, add the `gmail.send` scope, and publish the app (in Testing, access ends after 7 days).
 2. Add `<OAUTH_ORIGIN>/api/gmail/callback` to the client's authorised redirect URIs.
@@ -92,6 +94,8 @@ server/
   apply.js            Public application form; rent.js: rent per month; products.js: rent protection products
   audit.js            Activity log of an agency's accounts
   accounts.js         Agent accounts; passwords.js hashes them and limits guesses
+  documents.js        Documents a tenant must get: the checklist, the agency's standard ones, email attachments
+  references.js       The tenant's reference form
   logins.js           Tenants' and landlords' passwords, and the emailed links to choose one
   oauth-relay.js      Passes Google/Facebook answers from the shared address to the right agency
   auth.js             Sessions, matching people to records by email, requireRole guard, /api/auth/*

@@ -2,7 +2,7 @@
 // `admin` marks entries about admins or the agency itself; the platform only gets to see those.
 import { db } from './db.js';
 
-export const PLATFORM = { name: 'SmartProp', platform: true }; // stands in for the signed-in user when the super admin acts
+export const PLATFORM = { name: 'Smart Props', platform: true }; // stands in for the signed-in user when the super admin acts
 export function log(user, action, target = '', { detail = '', admin = false } = {}) {
   const now = new Date();
   db.prepare('DELETE FROM audit WHERE at < ?').run(new Date(now - 365 * 864e5).toISOString());

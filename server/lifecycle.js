@@ -43,7 +43,24 @@ export function moveOn(id) {
 
 // ---- what tenants and landlords filled in themselves (kv tenant_state:<tenant id>, landlord_state:<landlord id>) ----
 export const tenantState = id => repo.kvGet(`tenant_state:${id}`) || {};
-export const tenantSteps = t => ['yourDetails', ...(agreementOf(t) ? ['tenancyDocuments'] : []), ...((t.detail?.files || []).some(f => f.type === 'guide') ? ['tenancyGuide'] : []), 'metadata', 'marketingPreferences'];
+export const tenantSteps = t => ['yourDetails', ...((t.detail?.files || []).some(f => ['agreement', 'terms'].includes(f.type)) ? ['tenancyDocuments'] : []), ...((t.detail?.files || []).some(f => f.type === 'guide') ? ['tenancyGuide'] : []), 'metadata', 'marketingPreferences'];
+// Tenancies made here go through the whole flow; imported ones had their references and payments elsewhere
+const isOurs = t => !!t.detail?.main?.addedBy;
+// The first payment: a month's rent and the deposit, less a holding deposit. Only once everyone, the landlord too, has signed: rent may not be asked for before that
+export function moveInPayment(t) {
+  const m = t.detail?.main || {}, rent = (m.monthlyRentalAmount?.amount ?? 0) / 100, deposit = t.detail?.deposit?.amount || 0, holding = (m.holdingDepositTotalAmount?.amount ?? 0) / 100;
+  return { rent, deposit, holding, total: Math.max(0, Math.round((rent + deposit - holding) * 100) / 100), receivedAt: t.detail?.moveIn?.receivedAt || null };
+}
+export const paymentDue = (t, x) => { const p = moveInPayment(t); return isOurs(t) && [6, 7].includes(t.tenancy.stage) && !!x.signedAt && !p.receivedAt && p.total > 0; };
+// What one tenant (a row of detail.tenants) has to do now, or null while they wait for the agent
+export function nextStep(t, x) {
+  const { stage } = t.tenancy;
+  if (stage <= 4 && x.stage <= 2) return { key: 'application', title: 'Complete your tenancy application', text: 'There are a few things we need to know before your tenancy can go ahead.', to: `/tenant-application-preview/${x.id}` };
+  if (stage <= 4 && isOurs(t) && !tenantState(x.id).references?.submittedAt) return { key: 'references', title: 'Fill in your reference form', text: 'Your agent needs these details to check your references.', to: `/tenant-references/${x.id}` };
+  if (canSignNow(t) && !x.allSigned) return { key: 'sign', title: 'Sign your tenancy agreement', text: 'Read the agreement and sign it to go ahead.', to: `/tenant/${x.id}/sign` };
+  if (paymentDue(t, x)) return { key: 'pay', title: 'Pay your first rent and deposit', text: 'See the amount and how to pay.', to: `/tenant_contract_signed/${x.id}` };
+  return null;
+}
 export function insuranceOf(propertyId) {
   for (const { data } of db.prepare("SELECT data FROM kv WHERE key LIKE 'landlord#_state:%' ESCAPE '#'").all()) { const x = JSON.parse(data).property?.[propertyId]?.llbc; if (x) return x; }
   return null;

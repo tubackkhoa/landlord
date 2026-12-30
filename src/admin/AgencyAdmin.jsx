@@ -73,7 +73,7 @@ function People({ onLook }) {
           { key: 'l', title: 'Last sign-in', render: x => (x.lastLoginAt ? fmtDate(x.lastLoginAt) : x.hasAccount ? 'Never' : '-') },
           { key: 'a', title: '', render: actions }]} />
       </Card>)}
-      <ActivityLog entries={log} sub="Changes to this agency's accounts in the last year, including changes made by the SmartProp platform." />
+      <ActivityLog entries={log} sub="Changes to this agency's accounts in the last year, including changes made by the Smart Props platform." />
       </>}
       {dialog?.kind === 'add' && <Modal title={dialog.title} onClose={close}><p className="muted">They sign in with their email address.</p><Form submitLabel={dialog.title} initial={{ level: dialog.level }} fields={[...PERSON, ...role, NEW_PASSWORD]} onSubmit={v => run('/admin/people', 'POST', v)} /></Modal>}
       {dialog?.kind === 'edit' && <Modal title={`Edit ${p.name}`} onClose={close}><Form submitLabel="Save changes" initial={{ name: p.name, email: p.email, jobRole: p.jobRole, login: p.login, level: p.level }} fields={[...PERSON, ...(p.hasAccount ? [LOGIN, ...role] : [])]}

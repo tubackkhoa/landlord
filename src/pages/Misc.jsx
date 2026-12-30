@@ -3,6 +3,7 @@ import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { Page, Card, Field, Tabs, Button, DataTable, Modal, Form, Badge, Loading } from '../components/ui';
 import { useApi, api, base, addr } from '../lib/api';
 import { useSession } from '../auth/session';
+import { StandardDocuments } from './StandardDocuments';
 import { ChangePassword } from '../auth/ChangePassword';
 
 export function MySettings() {
@@ -55,7 +56,7 @@ export function ManageBranch() {
   const { data: agents } = useApi('/agents', { sort: 'fullname', limit: 1000 });
   const { session } = useSession();
   const [edit, setEdit] = useState(false);
-  const tabs = [['company-details', 'Company details'], ['agents', 'Agents'], ['integrations', 'Integrations'], ['export-data', 'Export data']].map(([k, l]) => ({ to: `${base}/agent-manage-company/${k}`, label: l }));
+  const tabs = [['company-details', 'Company details'], ['agents', 'Agents'], ['tenant-documents', 'Tenant documents'], ['integrations', 'Integrations'], ['export-data', 'Export data']].map(([k, l]) => ({ to: `${base}/agent-manage-company/${k}`, label: l }));
   if (!c) return <Loading error={error} reload={reload} />;
   const a = c.address || {}, bank = c.bankAccount || {}, isAdmin = session.user.isAdmin;
   return (
@@ -83,6 +84,7 @@ export function ManageBranch() {
         { key: 't', title: 'User type', render: r => r.can_edit_company ? 'Agency admin' : 'Agent' },
         { key: 'j', title: 'Job role', render: r => r.job_role || '—' }]} />
         {!session.user.isAdmin && <p className="muted">An agency admin can add people and change accounts.</p>}</Card>}
+      {tab === 'tenant-documents' && <StandardDocuments isAdmin={isAdmin} />}
       {tab === 'integrations' && <GmailCard />}
       {tab === 'export-data' && <Card title="Export data">
         <h3>Tenancies</h3><p>Export tenancy and property data from the branch you are currently logged into: <b>{c.name}</b>.</p>

@@ -4,6 +4,7 @@ import { Page, Card, ResourceTable, Tabs, Field, Badge, DataTable, Button, Form,
 import { useState } from 'react';
 import { useApi, api, base, addr, isoDay, site, fmtDate, money, TENANCY_TYPES, STAGES, SERVICE_LEVEL, titleCase } from '../lib/api';
 import { useCrud, actionsCol, TENANCY_DOCS } from '../components/crud';
+import { ContactTenants } from '../components/ContactTenants';
 import { AccessRequests } from './AccessRequests';
 
 const TABS = [['all', 'All tenancies'], ['open', 'Open applications'], ['current', 'Current tenancies'], ['ending', 'Ending soon'], ['rent-reviews', 'Rent reviews']];
@@ -82,34 +83,42 @@ function EmailState({ log, tenant }) {
   const last = (log || []).findLast(e => e.tenantId === tenant.id);
   if (!last) return null;
   const when = new Date(last.at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' });
-  return last.status === 'sent' ? <div className="sub">Email sent to {last.to} on {when}</div> : <div className="error">Email to {last.to} failed on {when}: {last.error}</div>;
-}
-
-function EmailTenants({ t, onSent }) {
-  const { data: mail } = useApi('/gmail/status');
-  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const send = async () => {
-    setBusy(true); setErr('');
-    try { await api(`/tenancies/${t.id}/emails`, { method: 'POST' }); onSent(); } catch (e) { setErr(e.message); }
-    setBusy(false);
-  };
-  return <>
-    <Button variant="outline" disabled={busy || !mail?.ready} onClick={send}>{busy ? 'Sending…' : t.detail.emails?.length ? 'Resend emails' : 'Email tenants'}</Button>
-    {mail && !mail.ready && <p className="muted">To email tenants, <Link to={`${base}/agent-manage-company/integrations`}>connect Gmail</Link>.</p>}
-    {err && <p className="error" role="alert">{err}</p>}
-  </>;
+  return last.status === 'sent' ? <div className="sub">{last.about || 'Email'}: sent to {last.to} on {when}{last.documents?.length > 0 && `, with ${last.documents.join(', ')}`}</div> : <div className="error">Email to {last.to} failed on {when}: {last.error}</div>;
 }
 
 // What the agent has to do next, when the tenancy waits for the agent
-function NextStep({ t, onAgreement, onSigning }) {
+function NextStep({ t, act, onContact, onAgreement, onSigning }) {
+  const [sending, setSending] = useState(false), p = t.moveInPayment, waiting = Object.values(t.portal || {}).filter(x => x.next).length;
+  const remind = async () => { setSending(true); await act(() => api(`/tenancies/${t.id}/emails`, { method: 'POST', body: { type: 'next' } })); setSending(false); };
+  const Remind = ({ label }) => <Button variant="outline" disabled={sending} onClick={remind}>{sending ? 'Sending…' : label}</Button>;
   const { stage } = t.tenancy, agreement = (t.detail?.files || []).some(f => f.type === 'agreement');
   const box = (title, text, button) => <Card><div className="alert" style={{ marginTop: 0 }}><div><b>{title}</b><div>{text}</div></div>{button}</div></Card>;
+  if ([1, 2].includes(stage) && !t.detail?.emails?.some(e => e.status === 'sent')) return box('Check the details, then contact the tenants', 'The tenants have not been emailed yet. Make sure everything is correct first.', <Button onClick={onContact}>Contact tenants</Button>);
+  if (stage === 2) return box('Waiting for the tenants', 'They have to complete their application.', waiting > 0 && <Remind label="Send a reminder" />);
+  if (stage === 5 && agreement) return box('Waiting for signatures', 'The agreement is ready. Tell the tenants to read and sign it.', waiting > 0 && <Remind label="Email tenants to sign" />);
+  if ([6, 7].includes(stage) && (t.detail?.tenants || []).some(x => x.signedAt) && t.detail?.main?.addedBy && !p.receivedAt && p.total > 0) return box(`Move-in payment: ${money(p.total, false)}`, `First month's rent ${money(p.rent, false)} and deposit ${money(p.deposit, false)}${p.holding ? `, less the holding deposit of ${money(p.holding, false)}` : ''}. The tenants see how to pay in their account.`,
+    <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{waiting > 0 && <Remind label="Email tenants to pay" />}<Button onClick={() => confirm('Have you received the full amount?') && act(() => api(`/tenancies/${t.id}/move-in-payment`, { method: 'PUT', body: { received: true } }))}>Mark as received</Button></span>);
   if (stage === 5 && !agreement) return box('Upload the tenancy agreement', 'The landlord and tenants can read and sign it once it is here.', <Button onClick={onAgreement}>Upload agreement</Button>);
-  if ([3, 4].includes(stage)) return box('Referencing', 'When you are happy with the references, move on to final signing.', <Button onClick={onSigning}>Go to final signing</Button>);
+  if ([3, 4].includes(stage)) return box('Referencing', 'Check the reference forms below. When you are happy with them, move on to final signing.', <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{waiting > 0 && <Remind label="Send a reminder" />}<Button onClick={onSigning}>Go to final signing</Button></span>);
   return null;
 }
 
 const STEP_NAMES = { yourDetails: 'contact details', tenancyDocuments: 'agreement read', tenancyGuide: 'guide signed', metadata: 'about them', marketingPreferences: 'marketing' };
+// The reference form this tenant sent, to pass or send back
+function ReferenceForm({ x, path, act }) {
+  const [open, setOpen] = useState(false), [back, setBack] = useState(false), a = x.answers || {}, send = body => act(() => api(`${path}/references`, { method: 'POST', body }));
+  if (!x.submittedAt) return <div className="sub">Reference form: {x.note ? `sent back (${x.note})` : 'not sent yet'}</div>;
+  return <>
+    <div className="sub">Reference form: {x.passedAt ? `passed by ${x.passedBy} on ${fmtDate(x.passedAt)}` : `received ${fmtDate(x.submittedAt)}`} <button className="link" onClick={() => setOpen(true)}>View</button></div>
+    {open && <Modal title="Reference form" onClose={() => setOpen(false)}>
+      {[['Date of birth', fmtDate(a.dateOfBirth)], ['Share code', a.shareCode], ['Current address', a.currentAddress], ['Lives now', a.housing], ['Landlord or agent', [a.landlordName, a.landlordContact].filter(Boolean).join(' · ')], ['Work', a.employment], ['Yearly income', money(a.yearlyIncome, false)], ['Employer', [a.employerName, a.employerContact].filter(Boolean).join(' · ')], ['Debt judgment in 6 years', a.adverseCredit ? 'Yes' : 'No'], ['Notes', a.notes]].map(([l, y]) => y && <Field key={l} label={l}>{y}</Field>)}
+      <Field label="Files">{(x.files || []).map(f => <div key={f.fileId}><a href={`/api/files/${f.fileId}`} target="_blank" rel="noreferrer">{f.fileName}</a></div>)}</Field>
+      <p className="muted">Contact the landlord and employer, and check the right to rent, yourself. This page only records the result.</p>
+      {back ? <Form submitLabel="Send back" fields={[{ name: 'note', label: 'What should the tenant change?', type: 'textarea', required: true }]} onSubmit={async v => { await send({ result: 'returned', note: v.note }); setOpen(false); setBack(false); }} />
+        : !x.passedAt && <p style={{ display: 'flex', gap: 10 }}><Button onClick={async () => { await send({ result: 'passed' }); setOpen(false); }}>Pass</Button><Button variant="outline" onClick={() => setBack(true)}>Send back</Button></p>}
+    </Modal>}
+  </>;
+}
 // What this tenant did in their own portal
 function TenantPortal({ t, tn, act }) {
   const p = t.portal?.[tn.id]; if (!p) return null;
@@ -118,6 +127,7 @@ function TenantPortal({ t, tn, act }) {
   return <>
     {(done.length > 0 || tn.stage <= 2) && <div className="sub">Application: {done.length} of {p.steps.length} steps{done.length > 0 && done.length < p.steps.length && ` (${done.map(k => STEP_NAMES[k]).join(', ')})`}</div>}
     {a && <div className="sub">{[a.isStudent && 'Student', a.firstTimeRenting && 'First time renting', a.utilitiesHelp && 'Would like help with utilities'].filter(Boolean).join(' · ')}</div>}
+    {tn.stage > 2 && t.tenancy.stage < 6 && (p.references || p.next === 'references') && <ReferenceForm x={p.references || {}} path={path} act={act} />}
     {tn.guarantor?.name && <div className="sub">Guarantor: {[tn.guarantor.name, tn.guarantor.email, tn.guarantor.phone].filter(Boolean).join(' · ')}</div>}
     {!tn.guarantor?.name && !g && tn.needsGuarantor && <div className="sub">Needs a guarantor</div>}
     {g && <div className="alert"><div><b>Suggested guarantor</b><div>{[g.title, g.firstName, g.lastName].filter(Boolean).join(' ')}</div><div className="sub">{[g.email, g.phone].filter(Boolean).join(' · ')}</div></div><span style={{ display: 'flex', gap: 8 }}><Button onClick={() => answer(true)}>Accept</Button><Button variant="outline" onClick={() => confirm('Refuse this guarantor? The tenant can then suggest someone else.') && answer(false)}>Refuse</Button></span></div>}
@@ -145,7 +155,7 @@ const TTABS = [['overview', 'Overview'], ['details', 'Details'], ['documents', '
 export function TenancyDetail() {
   const { id, tab = 'overview' } = useParams();
   const nav = useNavigate();
-  const { data: t, error, reload } = useApi(`/tenancies/${id}/full`), [err, setErr] = useState('');
+  const { data: t, error, reload } = useApi(`/tenancies/${id}/full`), [err, setErr] = useState(''), [contact, setContact] = useState(false);
   const agents = useApi('/agents', { limit: 1000 }).data?.results;
   const crud = useCrud((mode, r) => (mode === 'del' && r.tenancy ? nav(`${base}/tenancies/all`) : reload()));
   if (error) return <NotFound />;
@@ -155,12 +165,13 @@ export function TenancyDetail() {
   const tenants = d.tenants || [];
   return (
     <Page crumb={<><Link to={`${base}/agent_manage_property/${t.property.id}/overview`}>{addr(t.property.address)}</Link> / Manage tenancy</>} title="Tenancy" actions={<div style={{ display: 'flex', gap: 10 }}><Button variant="outline" onClick={() => crud.edit('tenancies', t)}>Edit tenancy</Button><Button variant="ghost" onClick={() => crud.del('tenancies', t)}>Delete</Button></div>}>
+      {contact && <ContactTenants t={t} crud={crud} version={crud.version} onClose={() => setContact(false)} onSent={reload} />}
       {crud.ui}{err && <p className="error" role="alert">{err}</p>}
       <Tabs items={TTABS.map(([k, l]) => ({ to: `${base}/tenancy/${id}/${k}`, label: l }))} />
 
       {tab === 'overview' && <>
         <Progress p={d.progress} onExecute={async () => { await api(`/tenancies/${id}`, { method: 'PUT', body: { stage: 6 } }); reload(); }} />
-        <NextStep t={t} onAgreement={() => crud.add('tenancy_documents', { tenancyId: t.id, type: 'agreement' })} onSigning={() => act(() => api(`/tenancies/${id}`, { method: 'PUT', body: { stage: 5 } }))} />
+        <NextStep t={t} act={act} onContact={() => setContact(true)} onAgreement={() => crud.add('tenancy_documents', { tenancyId: t.id, type: 'agreement' })} onSigning={() => act(() => api(`/tenancies/${id}`, { method: 'PUT', body: { stage: 5 } }))} />
         <div className="grid side">
           <Card title="Summary">
             <div className="kv"><div className="label">Address</div>{addr(t.property.address)}</div>
@@ -189,7 +200,7 @@ export function TenancyDetail() {
                 <button className="link" onClick={() => crud.edit('tenancies', t)}>Edit</button>
               </div>
             )) : <p className="muted">{x.tenants.length} tenant(s)</p>}
-            {tenants.length > 0 && <EmailTenants t={t} onSent={reload} />}
+            {tenants.length > 0 && x.stage !== 6 && <Button variant="outline" onClick={() => setContact(true)}>{d.emails?.some(e => e.status === 'sent') ? 'Contact tenants again' : 'Contact tenants'}</Button>}
             {t.moves.length > 0 && <>
               <h3>Utility moves</h3>
               <DataTable rows={t.moves} onRowClick={() => nav(`${base}/agent_manage_property/${t.property.id}/utilities`)} columns={[
@@ -218,6 +229,7 @@ export function TenancyDetail() {
           <Card title="Money">
             <Field label="Monthly rent">{money(m.monthlyRentalAmount)}</Field>
             <Field label="Annual rent">{money(m.annualRentalAmount)}</Field>
+            <Field label="Move-in payment">{d.moveIn?.receivedAt && `Received ${fmtDate(d.moveIn.receivedAt)}, recorded by ${d.moveIn.receivedBy}`}</Field>
             <Field label="Holding deposit">{money(m.holdingDepositTotalAmount)}</Field>
             <Field label="Deposit">{dep.type && `${dep.type} · ${money(dep.amount, false)} · ${dep.provider || ''} (${dep.holder || ''})`}</Field>
             <Field label="Deposit registered">{dep.registeredDate ? fmtDate(dep.registeredDate) : 'No'}</Field>
