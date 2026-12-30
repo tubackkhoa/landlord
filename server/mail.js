@@ -17,7 +17,7 @@ export function inviteMessage(tenancy, tenant) {
   const lines = [
     `Dear ${tenant.contactDetails?.forename || tenant.contactDetails?.fullname || 'tenant'},`,
     `${agency} has added you to the tenancy at ${address}, starting on ${start}.`,
-    `Sign in to see your tenancy. Use the account that has this email address: ${tenant.email}`,
+    `Sign in to see your tenancy, with this email address: ${tenant.email}. You can choose a password the first time, or continue with Google.`,
   ];
   const end = `If you weren't expecting this email, please contact ${agency}${company.phone ? ` on ${company.phone}` : ''}.`;
   return letter({ agency, company, to: tenant.email, subject: `Your tenancy at ${address}`, lines, link, label: 'Sign in', end });
@@ -29,6 +29,13 @@ function letter({ agency, company, to, subject, lines, link, label, end }) {
     text: [...lines, link, end].join('\n\n'),
     html: `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#222">${lines.map(l => `<p>${esc(l)}</p>`).join('')}<p><a href="${esc(link)}" style="display:inline-block;padding:10px 18px;background:${button};color:${textOn(button)};border-radius:6px;text-decoration:none">${esc(label)}</a></p><p style="color:#666">${esc(end)}</p></div>`,
   };
+}
+
+// The token comes after the #, so it never reaches a server log
+export function passwordLinkMessage(user, token, minutes) {
+  const company = repo.kvGet('company') || {}, name = company.name || agency().name;
+  return letter({ agency: name, company, to: user.email, subject: `Choose your password for ${name}`, link: `${origin()}/#/set-password?token=${token}`, label: 'Choose a password',
+    lines: [`Dear ${user.firstName || user.name},`, `Use the button below to choose a password for your ${name} account. The link works once, for ${minutes} minutes.`], end: "If you didn't ask for this, you can ignore this email. Nothing changes until the link is used." });
 }
 
 export function applicationMessage(a, link) {

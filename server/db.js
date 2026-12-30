@@ -15,6 +15,9 @@ ${RESOURCES.map(r => `CREATE TABLE IF NOT EXISTS ${r} (id INTEGER PRIMARY KEY, d
 CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY, property_id INTEGER, name TEXT NOT NULL, mime TEXT NOT NULL, content BLOB NOT NULL); -- uploaded property documents
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, role TEXT NOT NULL, email TEXT, provider TEXT, expires_at INTEGER NOT NULL);
+-- tenants' and landlords' own passwords, and the emailed links to choose one (logins.js)
+CREATE TABLE IF NOT EXISTS logins (email TEXT PRIMARY KEY, password TEXT NOT NULL, changed_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS password_links (token TEXT PRIMARY KEY, role TEXT NOT NULL, email TEXT NOT NULL, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS access_requests (id INTEGER PRIMARY KEY, role TEXT NOT NULL, email TEXT NOT NULL, name TEXT, provider TEXT,
   status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL, last_at TEXT NOT NULL, UNIQUE (role, email));
 CREATE TABLE IF NOT EXISTS gmail (id INTEGER PRIMARY KEY CHECK (id = 1), email TEXT NOT NULL, token TEXT NOT NULL, connected_at TEXT NOT NULL, connected_by TEXT, broken INTEGER NOT NULL DEFAULT 0);

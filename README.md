@@ -21,7 +21,7 @@ Each agency has three account types. Each one only sees its own pages, and any o
 
 ## Signing in
 
-- **Tenants and landlords** use social login (Google, Facebook). The verified email address from the provider must match the email on a tenant or landlord record. Anyone else gets no access, and a sign-in request appears for agents on the Home, Landlords and Tenancies pages to approve or decline. Each person sees only their own data.
+- **Tenants and landlords** sign in with their email and a password, or with Google or Facebook. They choose the password through a link emailed to them (for this Gmail must be connected, see Email), which also replaces a forgotten one. The email address must match the one on a tenant or landlord record. Anyone else gets no access. If they used Google or Facebook, a sign-in request appears for agents on the Home, Landlords and Tenancies pages to approve or decline. Each person sees only their own data.
 - **Agents** sign in with their own username or email and password. All agents of an agency share its landlords, tenants and properties. At `/admin`, admins also manage the agents' accounts, and super admins choose the agency's admins and super admins. There is always at least one super admin. Super admins also set the site's logo, colours and layout there, under Appearance, and its contact and legal details under Site details (empty ones aren't shown). A password set by someone else, or shorter than 10 characters, must be replaced at the next sign-in. Account changes are logged for a year, and the agency's admins can see the log.
 
 To turn on a provider, copy `.env.example` to `.env` and fill in its id and secret; the file explains where to get them and which redirect address to register. A button appears only for providers that are set up.
@@ -92,6 +92,7 @@ server/
   apply.js            Public application form; rent.js: rent per month; products.js: rent protection products
   audit.js            Activity log of an agency's accounts
   accounts.js         Agent accounts; passwords.js hashes them and limits guesses
+  logins.js           Tenants' and landlords' passwords, and the emailed links to choose one
   oauth-relay.js      Passes Google/Facebook answers from the shared address to the right agency
   auth.js             Sessions, matching people to records by email, requireRole guard, /api/auth/*
   oauth.js            Social login providers and callback

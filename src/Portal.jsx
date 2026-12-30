@@ -3,6 +3,7 @@ import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { SessionProvider, useSession, ROLE_HOME } from './auth/session';
 import { RoleRoutes, ByRole, CatchAll, registerLayout } from './auth/guards';
 import SignIn from './auth/SignIn';
+import SetPassword from './auth/SetPassword';
 // agent
 import AgentLayout from './components/Layout';
 import { base } from './lib/api';
@@ -40,6 +41,7 @@ export default function Portal() { return (
       <Routes>
         <Route path="/" element={<Root />} />
         <Route path="/sign-in" element={<SignIn />} />
+        <Route path="/set-password" element={<SetPassword />} />
         <Route path="/apply/:token" element={<Apply />} />
         <Route path="/login" element={<Navigate to="/sign-in" replace />} />
         <Route path="/settings" element={<ByRole map={{ agent: MySettings, tenant: T.TenantSettings, landlord: LL.LandlordSettings }} />} />

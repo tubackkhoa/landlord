@@ -1,11 +1,12 @@
-// Sessions + sign-in. Tenants and landlords use social login (server/oauth.js) and are matched by verified
-// email to their records; agents use their own account (accounts.js). The cookie only holds a random token.
+// Sessions + sign-in. Tenants and landlords use social login (oauth.js) or a password (logins.js) and are matched by
+// verified email to their records; agents use their own account (accounts.js). The cookie only holds a random token.
 // Sessions live in the agency's own database, so a cookie from one agency means nothing at another.
 import crypto from 'node:crypto';
 import { db, repo } from './db.js';
 import { accountByLogin, agentUser, changeOwnPassword, endSessions, signIn } from './accounts.js';
 import { checkPassword, passwordProblem } from './passwords.js';
 import { oauthRoutes } from './oauth.js';
+import { loginRoutes, personSignIn } from './logins.js';
 
 export const ROLES = ['agent', 'tenant', 'landlord'];
 const COOKIE = 'gl_session';
@@ -70,11 +71,17 @@ export const requireRole = role => (req, res, next) =>
 
 export function authRoutes(app) {
   oauthRoutes(app);
+  loginRoutes(app);
   app.get('/api/auth/me', (req, res) => res.json({ role: req.role, user: req.user }));
   app.post('/api/auth/login', async (req, res) => {
     const { role, username, password } = req.body || {};
     if (!ROLES.includes(role)) return res.status(400).json({ error: 'role must be agent, tenant or landlord' });
-    if (role !== 'agent') return res.status(403).json({ error: `${role}s sign in with a social account` });
+    if (role !== 'agent') {
+      const { user, email, status, error } = await personSignIn(role, username, password);
+      if (!user) return res.status(status).json({ error });
+      res.setHeader('set-cookie', sessionCookie(req, createSession({ role, email, provider: 'password' })));
+      return res.json({ role, user });
+    }
     const { account, status, error } = await signIn(username, password);
     if (!account) return res.status(status).json({ error });
     res.setHeader('set-cookie', sessionCookie(req, createSession({ role, email: account.login, provider: 'password' })));
