@@ -17,7 +17,9 @@ Compared page by page on 31 December 2026 (agent account, read-only). Emails wer
 - [x] Progress steps, reminders, move-in payment, deposit received, tenancy end date and move out
 - [x] First payment: one rent period or a shorter amount, with its date; a longer holding deposit deadline
 - [x] The offer notice is offered at the top while the tenants sign up; a tenant without references needs a current address
-- [-] Collecting money (open banking, cards), Goodlord Guarantor, comparable rents
+- [x] Move-in payment online with Stripe (card, pay by bank): test and live keys per agency, tried from start to finish in Stripe's sandbox
+- [ ] Going live with Stripe: needs an approved business account and one small real payment first
+- [-] Monthly rent collection, Goodlord Guarantor, comparable rents
 
 ## Tenant page
 - [x] Payments, Referencing, Documents, Emails tabs
@@ -56,3 +58,7 @@ Compared page by page on 31 December 2026 (agent account, read-only). Emails wer
 - [x] Agent: sees people and households, with a hint when the home may be an HMO
 - [ ] The tenant's signing and paying pages on the reference: not seen, because that stage can cost money there. Ours are built and tested
 - [-] Partner offers for tenants (bills, removals, credit score, pet insurance): they need contracts with those companies
+
+## Test services
+- [x] Identity, credit, income, guarantor, licence, comparable rents, deposit registration, rent protection, suppliers, direct debit: example results on a tenancy, marked TEST and kept apart from it. Off until an admin switches them on
+- [-] The real services: each needs a provider

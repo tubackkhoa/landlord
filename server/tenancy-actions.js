@@ -25,6 +25,12 @@ export const tenantRequests = () => repo.all('tenancies').flatMap(t => [...(depo
 
 const review = t => ({ rentReviews: [], currentRentReview: null, ...t.detail?.['rent-review'] });
 
+// The first rent and deposit arrived. The first rent also counts on the Rent page
+export function receiveMoveIn(t, user) {
+  const p = moveInPayment(t), rentPaymentId = p.rent > 0 ? create('rent_payments', { tenancyId: t.id, month: t.tenancy.startDate.slice(0, 7), date: today(), amount: p.rent, note: 'First rent, with the move-in payment' }, { user }).id : null;
+  saveDetail(t, { moveIn: { rentPaymentId, receivedAt: new Date().toISOString(), receivedBy: user.name, amount: p.total } });
+}
+
 export function tenancyActions(app) {
   // Accept: the guarantor goes on the tenancy. Refuse: the tenant can enter someone else.
   app.post('/api/tenancies/:id/tenants/:tid/guarantor', tx(req => {
@@ -46,12 +52,10 @@ export function tenancyActions(app) {
 
   app.put('/api/tenancies/:id/move-in-payment', tx((req, ctx) => { // the agent saw the first rent and deposit arrive (or takes that back)
     const t = tenancyOf(req); if (typeof req.body?.received !== 'boolean') fail(400, 'received must be true or false');
-    const was = t.detail?.moveIn, p = moveInPayment(t), month = t.tenancy.startDate.slice(0, 7);
+    const was = t.detail?.moveIn;
     if (req.body.received === !!was?.receivedAt) fail(409, req.body.received ? 'This payment was already recorded' : 'No payment was recorded');
     if (was?.rentPaymentId && repo.get('rent_payments', was.rentPaymentId)) remove('rent_payments', was.rentPaymentId, ctx);
-    // the first rent also counts on the Rent page
-    const rentPaymentId = req.body.received && p.rent > 0 ? create('rent_payments', { tenancyId: t.id, month, date: today(), amount: p.rent, note: 'First rent, with the move-in payment' }, ctx).id : null;
-    saveDetail(t, { moveIn: req.body.received ? { rentPaymentId, receivedAt: new Date().toISOString(), receivedBy: req.user.name, amount: moveInPayment(t).total } : undefined }); return { ok: true };
+    if (req.body.received) receiveMoveIn(t, req.user); else saveDetail(t, { moveIn: undefined }); return { ok: true };
   }));
 
   // Start or change a rent increase. The agent gives the tenants the official notice (Form 4A) and records when

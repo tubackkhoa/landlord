@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS gmail (id INTEGER PRIMARY KEY CHECK (id = 1), email T
 CREATE TABLE IF NOT EXISTS accounts (id INTEGER PRIMARY KEY, login TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
   agent_id INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL, last_login_at TEXT);
 CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, platform INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL, admin INTEGER NOT NULL); -- audit.js
+-- keys of outside services, encrypted (connections.js), and the online payments started with them (payments.js; amount in pence)
+CREATE TABLE IF NOT EXISTS connections (provider TEXT NOT NULL, mode TEXT NOT NULL, key TEXT NOT NULL, ending TEXT NOT NULL, added_at TEXT NOT NULL, added_by TEXT, PRIMARY KEY (provider, mode));
+CREATE TABLE IF NOT EXISTS checkouts (session TEXT PRIMARY KEY, tenancy_id INTEGER NOT NULL, mode TEXT NOT NULL, amount INTEGER NOT NULL, status TEXT NOT NULL, problem TEXT, started_by TEXT, origin TEXT, created_at TEXT NOT NULL, paid_at TEXT);
 CREATE TABLE IF NOT EXISTS branding (id INTEGER PRIMARY KEY CHECK (id = 1), theme TEXT, logo BLOB, mime TEXT, version INTEGER NOT NULL DEFAULT 0); -- branding.js`;
 // Columns added after an agency's database may already exist
 function migrate(d) {

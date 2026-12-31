@@ -50,6 +50,8 @@ Creating a tenancy sends nothing. On its page the agent clicks **Contact tenants
 
 The connection is stored encrypted with a key made from `GOOGLE_CLIENT_SECRET`. Changing that secret, or the Gmail password, means connecting again.
 
+Other services (`server/connections.js`, for now Stripe) work the same way: an agency admin adds a test key and later a live key under Manage branch > Integrations and chooses which one is in use. The keys are encrypted with `CONNECTIONS_SECRET`, or `GOOGLE_CLIENT_SECRET` when that is not set. A test payment never changes a tenancy.
+
 ## Local sign-in
 
 To test locally without a provider, `node tools/dev-session.mjs oliversuites tenant <email>` prints a session cookie for your local database.

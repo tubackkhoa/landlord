@@ -11,6 +11,7 @@ import { documentsOf, GOV_GUIDE } from '../documents.js';
 import { FILE_TYPES, HOUSING, tenantReferences } from '../references.js';
 import { EMPLOYMENT } from '../apply.js';
 import { notifyAgency, tenancyPage } from '../notify.js';
+import { canPayOnline, checkPayments, paymentsOf, tenantPays } from '../payments.js';
 import { BILLS_HELP, hasFloors, HOME_TYPES, MOVE_IN_TASKS } from '../../shared/application.js';
 
 const r = Router();
@@ -114,7 +115,7 @@ function fromRecords(tenancy, tid) {
     summary: { tenancyId: tenancy.id, stage: tenancy.tenancy.stage, startDate: tenancy.tenancy.startDate, endDate: tenancy.tenancy.tenancyEndDate ?? tenancy.tenancy.endDate },
     documents: [...documentsOf(tenancy).map(f => ({ id: f.fileId, type: f.type, kind: f.name, name: f.fileName, url: `/api/tenant/files/${f.fileId}?t=${tid}` })), ...((d.files || []).some(f => f.type === 'guide') ? [] : [{ id: 'gov', type: 'link', kind: 'Tenancy Guide', ...GOV_GUIDE }])], steps: tenantSteps(tenancy),
     next: nextStep(tenancy, raw), guideToSign: guideWaits(tenancy, raw) ? tenancy.detail.guideRevision.fileId : null, rentShare: sharesOf(tenancy)[tid], canSign: canSignNow(tenancy) && !raw.allSigned, waitingForAgreement: tenancy.tenancy.stage === 5 && !agreementOf(tenancy),
-    moveInMonies: ownDue ? { shouldPay: true, amountOutstanding: pay.total, parts: pay, openBankingDetails: { accountName: bank?.accountName || null, accountNumber: bank?.accountNumber, sortCode: bank?.accountSortCode, paymentReference: m.standingOrderReference } } : { shouldPay: due, amountOutstanding: due ? raw.moveInMonies.amountOutstanding : 0, openBankingDetails: { accountName: null, paymentReference: raw.payment?.moveinMoniesReference } },
+    moveInMonies: ownDue ? { shouldPay: true, online: canPayOnline(tenancy, raw), processing: paymentsOf(tenancy.id).some(x => x.mode === 'live' && x.status === 'processing'), amountOutstanding: pay.total, parts: pay, openBankingDetails: { accountName: bank?.accountName || null, accountNumber: bank?.accountNumber, sortCode: bank?.accountSortCode, paymentReference: m.standingOrderReference } } : { shouldPay: due, amountOutstanding: due ? raw.moveInMonies.amountOutstanding : 0, openBankingDetails: { accountName: null, paymentReference: raw.payment?.moveinMoniesReference } },
     agent: { companyName: company.name, contactDetails: { fullname: consultant?.fullname } },
     deposit: d.deposit && { type: d.deposit.type, amount: d.deposit.amount, provider: d.deposit.provider, holder: d.deposit.holder },
     actions: [], marketing: { email: false, sms: false, phone: false },
@@ -213,6 +214,10 @@ r.delete('/application/:step', (req, res) => {
   setState(req.tid, { application });
   res.json(me(req));
 });
+
+const ownRecord = req => { const t = records(req).find(x => ownRow(x, [req.tid])) || fail(404, 'tenancy not found'); return [t, ownRow(t, [req.tid])]; };
+r.post('/pay', async (req, res) => res.status(201).json(await tenantPays(...ownRecord(req))));
+r.post('/pay/check', async (req, res) => { await checkPayments(ownRecord(req)[0]); res.json(me(req)); });
 
 // The move-in checklist: what this tenant ticked off themselves
 r.put('/move-in-tasks/:key', (req, res) => {

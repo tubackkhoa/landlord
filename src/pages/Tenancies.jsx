@@ -1,7 +1,7 @@
-import { useNavigate, useParams, Link } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { FaCheckCircle, FaExclamationCircle } from 'react-icons/fa';
 import { Page, Card, ResourceTable, Tabs, Field, Badge, DataTable, Button, Form, Loading, Modal, NotFound } from '../components/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useApi, api, base, addr, isoDay, fmtDate, money, TENANCY_TYPES, STAGES, SERVICE_LEVEL, titleCase } from '../lib/api';
 import { useCrud, actionsCol, TENANCY_DOCS } from '../components/crud';
 import { ContactTenants } from '../components/ContactTenants';
@@ -9,6 +9,7 @@ import { ActivityLog, AgreementCard, CancelCard, GuideCard, Occupiers, OfferCard
 import { refState, TenantForm } from './TenantPage';
 import { sentTo, useAct } from '../components/useAct';
 import { FORM_4A, FREQUENCY } from '../lib/tenancy';
+import { TestServices } from '../components/TestServices';
 import { AccessRequests } from './AccessRequests';
 
 const TABS = [['all', 'All tenancies'], ['open', 'Open applications'], ['current', 'Current tenancies'], ['ending', 'Ending soon'], ['rent-reviews', 'Rent reviews']];
@@ -96,6 +97,17 @@ function EmailState({ log, tenant, landlord }) {
 }
 
 // What the agent has to do next, when the tenancy waits for the agent
+const PAY_STATUS = { open: ['Not paid yet', 'grey'], processing: ['On its way', 'amber'], paid: ['Paid', 'green'], expired: ['Not completed', 'grey'] };
+function OnlinePayments({ t, reload }) {
+  const { act, busy, message } = useAct(reload), [sp, setSp] = useSearchParams(), back = sp.get('payment') === 'back', list = t.onlinePayments, test = t.stripe === 'test' && t.moveInPayment.total > 0 && !t.moveInPayment.receivedAt, path = `/tenancies/${t.id}`;
+  useEffect(() => { if (back) api(path + '/payments/check', { method: 'POST' }).catch(() => {}).finally(() => { setSp({}, { replace: true }); reload(); }); }, [back, path, reload, setSp]);
+  if (!list.length && !test) return null;
+  return <Card title="Online payments" extra={list.some(x => ['open', 'processing'].includes(x.status)) && <Button variant="outline" disabled={busy} onClick={() => act(() => api(path + '/payments/check', { method: 'POST' }))}>Check again</Button>}>
+    {test && <div className="alert" style={{ marginTop: 0 }}><div><b>Stripe is in test mode</b><div>Try the move-in payment of {money(t.moveInPayment.total, false)} with a pretend card. No money moves, tenants don't see it, and the tenancy is not marked as paid.</div></div><Button variant="outline" disabled={busy} onClick={() => act(async () => { const { url } = await api(path + '/test-payment', { method: 'POST' }); window.location.assign(url); })}>Try a test payment</Button></div>}
+    {message}{list.map(x => { const [l, tone] = PAY_STATUS[x.status] || [x.status, 'grey']; return <div key={x.session} className="reminder"><span><b>{money(x.amount)}</b> {x.mode === 'test' && <Badge tone="amber">TEST</Badge>} <Badge tone={tone}>{l}</Badge><div className="sub">{x.started_by}, {fmtDate(x.paid_at || x.created_at)}</div>{x.problem && <div className="error">{x.problem}. Look at it in Stripe.</div>}</span></div>; })}
+  </Card>;
+}
+
 function NextStep({ t, act, onContact, onAgreement, onSigning }) {
   const [sending, setSending] = useState(false), p = t.moveInPayment, waiting = Object.values(t.portal || {}).filter(x => x.next).length;
   const remind = async () => { setSending(true); await act(() => api(`/tenancies/${t.id}/emails`, { method: 'POST', body: { type: 'next' } })); setSending(false); };
@@ -173,6 +185,7 @@ export function TenancyDetail() {
 
       {tab === 'overview' && <>
         <Progress p={d.progress} onExecute={async () => { await api(`/tenancies/${id}`, { method: 'PUT', body: { stage: 6 } }); reload(); }} />
+        <OnlinePayments t={t} reload={reload} />
         <NextStep t={t} act={act} onContact={() => setContact(true)} onAgreement={() => crud.add('tenancy_documents', { tenancyId: t.id, type: 'agreement' })} onSigning={() => act(() => api(`/tenancies/${id}`, { method: 'PUT', body: { stage: 5 } }))} />
         <OfferStep t={t} reload={reload} />
         <div className="grid side">
@@ -222,6 +235,7 @@ export function TenancyDetail() {
           <OfferCard t={t} reload={reload} /><AgreementCard t={t} reload={reload} onUpload={() => crud.add('tenancy_documents', { tenancyId: t.id, type: 'agreement' })} />
           <ReportCard t={t} reload={reload} /><GuideCard t={t} reload={reload} /><CancelCard t={t} />
         </div>
+        <TestServices id={t.id} />
       </>}
 
       {tab === 'activity' && <ActivityLog t={t} />}

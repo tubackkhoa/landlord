@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useParams, useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { Page, Card, Field, Tabs, Button, DataTable, Modal, Form, Badge, Loading } from '../components/ui';
-import { useApi, api, base, addr } from '../lib/api';
+import { useApi, api, base, addr, fmtDate } from '../lib/api';
 import { useSession } from '../auth/session';
 import { LetterTemplates } from './LetterTemplates';
+import { TestServicesSetting } from '../components/TestServices';
 import { StandardDocuments } from './StandardDocuments';
 import { ChangePassword } from '../auth/ChangePassword';
 
@@ -51,6 +52,25 @@ function GmailCard() {
   );
 }
 
+// Keys are saved on the server and never shown again: only their last four characters
+function StripeCard({ isAdmin }) {
+  const { data, reload } = useApi('/connections'), [key, setKey] = useState(''), [busy, setBusy] = useState(false), [msg, setMsg] = useState(null), c = data?.find(x => x.provider === 'stripe'); if (!c) return null;
+  const run = async (path, method, body, ok) => { setBusy(true); setMsg(null); try { await api('/connections/stripe/' + path, { method, body }); setKey(''); setMsg({ ok }); } catch (e) { setMsg({ err: e.message }); } setBusy(false); reload(); };
+  const MODE = { off: ['Off', 'grey'], test: ['Test mode', 'amber'], live: ['Live', 'green'] }, [label, tone] = MODE[c.mode];
+  const LIVE = 'Switch online payments to live? Tenants can then pay real money online. First check in Stripe which bank account it is paid out to.';
+  return (
+    <Card title="Stripe: online payments" extra={<Badge tone={tone}>{label}</Badge>}>
+      <p>Tenants can pay their first rent and deposit online, on Stripe's own page. Start with a test key: only agents can then try a pretend payment. Switch to live when Stripe has approved your business.</p>
+      {['test', 'live'].map(m => { const k = c.keys[m]; return <div key={m} className="reminder"><span><b>{m === 'test' ? 'Test key' : 'Live key'}</b><div className={k?.broken ? 'error' : 'muted'}>{!k ? 'Not added' : k.broken ? 'This key can no longer be read. Add it again.' : `Ends in ${k.ending}, added by ${k.addedBy} on ${fmtDate(k.addedAt)}`}</div></span>
+        {isAdmin && k && <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{c.mode === m ? <Button variant="outline" disabled={busy} onClick={() => run('mode', 'PUT', { mode: 'off' }, 'Online payments are off.')}>Switch off</Button> : !k.broken && <Button disabled={busy} onClick={() => (m === 'test' || confirm(LIVE)) && run('mode', 'PUT', { mode: m }, m === 'test' ? 'Test mode is on.' : 'Tenants can now pay online.')}>Use {m}</Button>}<Button variant="ghost" disabled={busy} onClick={() => confirm(`Remove the ${m} key?`) && run(`key/${m}`, 'DELETE', undefined, 'Key removed.')}>Remove</Button></span>}</div>; })}
+      {msg?.err && <p className="error" role="alert">{msg.err}</p>}{msg?.ok && <p role="status">{msg.ok}</p>}
+      {!c.available ? <p className="muted">The server isn't set up to store keys.</p> : !isAdmin ? <p className="muted">Only an agency admin can change this.</p> : <form className="form" autoComplete="off" onSubmit={e => { e.preventDefault(); run('key', 'PUT', { key }, 'Stripe accepted the key.'); }}>
+        <label>Add or replace a secret key<input className="input" type="password" autoComplete="new-password" required placeholder="sk_test_… or sk_live_…" value={key} onChange={e => setKey(e.target.value)} /></label>
+        <p className="muted">You find it in Stripe under Developers &gt; API keys. A restricted key that may only write Checkout Sessions is safest.</p><Button type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Save key'}</Button></form>}
+    </Card>
+  );
+}
+
 export function ManageBranch() {
   const { tab } = useParams();
   const { data: c, error, reload } = useApi('/kv/company');
@@ -87,7 +107,7 @@ export function ManageBranch() {
         {!session.user.isAdmin && <p className="muted">An agency admin can add people and change accounts.</p>}</Card>}
       {tab === 'tenant-documents' && <StandardDocuments isAdmin={isAdmin} />}
       {tab === 'letter-templates' && <LetterTemplates isAdmin={isAdmin} />}
-      {tab === 'integrations' && <GmailCard />}
+      {tab === 'integrations' && <><GmailCard /><StripeCard isAdmin={isAdmin} /><TestServicesSetting isAdmin={isAdmin} /></>}
       {tab === 'export-data' && <Card title="Export data">
         <h3>Tenancies</h3><p>Export tenancy and property data from the branch you are currently logged into: <b>{c.name}</b>.</p>
         <a href="/api/export/tenancies.csv"><Button>Export</Button></a>

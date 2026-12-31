@@ -23,6 +23,9 @@ import { peopleRoutes, sharesOf } from './tenancy-people.js';
 import { refereeForm, referenceRoutes } from './references.js';
 import { referenceAppRoutes } from './reference-apps.js';
 import { askRoutes } from './ask.js';
+import { activeMode, connectionRoutes } from './connections.js';
+import { testServiceRoutes } from './test-services.js';
+import { paymentRoutes, paymentsOf, watchPayments } from './payments.js';
 import { portalOf, tenancyActions, tenantRequests } from './tenancy-actions.js';
 import { accessRoutes } from './access.js';
 import { mailRoutes } from './mail.js';
@@ -135,7 +138,7 @@ app.get('/api/tenancies/:id/full', (req, res) => {
   const prop = repo.get('properties', t.property.id);
   const covered = repo.all('policies').some(x => isActivePolicy(x) && (x.tenancyId ? +x.tenancyId === t.id : x.propertyId === t.property.id));
   if (t.detail?.main?.addedBy && t.detail.progress && t.tenancy.type !== 'EXTERNAL') t.detail.progress = { ...t.detail.progress, landlordOffer: offerStep(t) };
-  res.json({ ...t, covered, letter: letterState(t), rentShares: sharesOf(t), portal: portalOf(t), moveInPayment: moveInPayment(t), landlordsToSign: landlordsToSign(t).map(l => l.id), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
+  res.json({ ...t, covered, letter: letterState(t), rentShares: sharesOf(t), portal: portalOf(t), moveInPayment: moveInPayment(t), onlinePayments: paymentsOf(t.id), stripe: activeMode('stripe'), landlordsToSign: landlordsToSign(t).map(l => l.id), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
 });
 
 app.get('/api/rent-protection/summary', (req, res) => {
@@ -160,6 +163,9 @@ peopleRoutes(app);
 referenceRoutes(app);
 referenceAppRoutes(app);
 askRoutes(app);
+connectionRoutes(app);
+testServiceRoutes(app);
+paymentRoutes(app);
 applicationRoutes(app);
 const sendCsv = (res, name, rows) => {
   const cell = v => { v = String(v ?? ''); if (/^[=+@\-]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; }; // ' stops spreadsheets running text as a formula
@@ -184,5 +190,6 @@ app.use((err, req, res, next) => {
   if (!err.status) console.error(req.method, req.path, err); // a bug: details go to the log, not to the visitor
   res.status(err.status || 500).json({ error: err.status ? err.message : 'Something went wrong. Please try again.' });
 });
+watchPayments();
 const PORT = process.env.PORT || 3001; // production also sets HOST=127.0.0.1, so only the proxy can reach the app
 app.listen(PORT, process.env.HOST, () => console.log('listening on port ' + PORT));

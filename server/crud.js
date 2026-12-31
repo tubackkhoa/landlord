@@ -150,7 +150,7 @@ const RULES = {
       for (const x of where('policies', x => +x.tenancyId === t.id)) save('policies', x.id, { tenancyId: null });
       for (const x of where('rent_payments', x => x.tenancyId === t.id)) repo.remove('rent_payments', x.id);
       for (const x of t.detail?.tenants || []) repo.kvRemove(`tenant_state:${x.id}`);
-      db.prepare('DELETE FROM files WHERE tenancy_id = ?').run(t.id);
+      repo.kvRemove(`test_services:${t.id}`); db.prepare('DELETE FROM files WHERE tenancy_id = ?').run(t.id);
     },
   },
 
