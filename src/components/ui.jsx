@@ -86,15 +86,17 @@ export function Pager({ total, limit, offset, onChange }) {
 
 // Searchable, paginated list backed by the generic /api/:resource endpoint
 import { site, useApi } from '../lib/api';
-export function ResourceTable({ resource, columns, onRowClick, limit = 25, toolbar, params = {}, version = 0 }) { // bump version to reload
+import { Filters } from './Filters';
+export function ResourceTable({ resource, columns, onRowClick, limit = 25, toolbar, params = {}, version = 0, filters }) { // bump version to reload
   const [q, setQ] = useState('');
-  const [offset, setOffset] = useState(0);
-  const { data, loading, error, reload } = useApi('/' + resource, { q, limit, offset, ...params });
+  const [offset, setOffset] = useState(0), [chosen, setChosen] = useState({});
+  const { data, loading, error, reload } = useApi('/' + resource, { q, limit, offset, ...params, ...chosen });
   useEffect(() => { if (version) reload(); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (data && offset && offset >= data.total) setOffset(Math.max(0, offset - limit)); }, [data, offset, limit]); // last row of a page deleted
   return (
     <Card>
       <div className="toolbar">
+        {filters && <Filters filters={filters} value={chosen} onChange={x => { setChosen(x); setOffset(0); }} />}
         {toolbar}
         <input className="input" placeholder="Search..." value={q} onChange={e => { setQ(e.target.value); setOffset(0); }} />
       </div>

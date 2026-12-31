@@ -2,9 +2,12 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { FaCheckCircle, FaExclamationCircle } from 'react-icons/fa';
 import { Page, Card, ResourceTable, Tabs, Field, Badge, DataTable, Button, Form, Loading, Modal, NotFound } from '../components/ui';
 import { useState } from 'react';
-import { useApi, api, base, addr, isoDay, site, fmtDate, money, TENANCY_TYPES, STAGES, SERVICE_LEVEL, titleCase } from '../lib/api';
+import { useApi, api, base, addr, isoDay, fmtDate, money, TENANCY_TYPES, STAGES, SERVICE_LEVEL, titleCase } from '../lib/api';
 import { useCrud, actionsCol, TENANCY_DOCS } from '../components/crud';
 import { ContactTenants } from '../components/ContactTenants';
+import { ActivityLog, AgreementCard, CancelCard, GuideCard, Occupiers, OfferCard, RentShares, ReportCard, StaffRow, TermsCards } from './TenancyParts';
+import { refState, TenantForm } from './TenantPage';
+import { FORM_4A, FREQUENCY } from '../lib/tenancy';
 import { AccessRequests } from './AccessRequests';
 
 const TABS = [['all', 'All tenancies'], ['open', 'Open applications'], ['current', 'Current tenancies'], ['ending', 'Ending soon'], ['rent-reviews', 'Rent reviews']];
@@ -22,6 +25,10 @@ const cols = agents => [
   { key: 'st', title: 'Status', render: r => <Badge tone={r.tenancy.stage === 6 ? 'green' : 'amber'}>{STAGES[r.tenancy.stage]}</Badge> },
 ];
 
+const filtersFor = agents => { const people = (agents || []).filter(a => a.email).map(a => [a.id, a.fullname]); return [
+  { name: 'start', label: 'Contract start date', type: 'range' }, { name: 'end', label: 'Contract end date', type: 'range' }, { name: 'tenancyEnd', label: 'Tenancy end date', type: 'range' }, { name: 'type', label: 'Type', options: Object.entries(TENANCY_TYPES) },
+  { name: 'completed', label: 'Completed', type: 'yesno' }, { name: 'renewal', label: 'Renewals', type: 'yesno', yes: 'Only renewals', no: 'No renewals' }, { name: 'archived', label: 'Archived properties', type: 'yesno', yes: 'Only archived', no: 'Not archived' },
+  { name: 'administrator', label: 'Managed by', options: people }, { name: 'addedBy', label: 'Added by', options: people }]; };
 export function Tenancies() {
   const { tab } = useParams();
   const nav = useNavigate();
@@ -37,7 +44,7 @@ export function Tenancies() {
       <AccessRequests role="tenant" onApproved={() => setApproved(n => n + 1)} />
       <Tabs items={TABS.map(([k, label]) => ({ to: `${base}/tenancies/${k}`, label }))} />
       {tab === 'rent-reviews' ? <RentReviews onOpen={open} />
-          : <ResourceTable key={tab} resource="tenancies" version={crud.version + approved} params={{ view, sort: '-tenancy.startDate' }} columns={columns} onRowClick={r => open(r)} />}
+          : <ResourceTable key={tab} resource="tenancies" version={crud.version + approved} filters={filtersFor(agents)} params={{ view, sort: '-tenancy.startDate' }} columns={columns} onRowClick={r => open(r)} />}
     </Page>
   );
 }
@@ -51,23 +58,24 @@ function RentReviews({ onOpen }) {
     { key: 'rv', title: 'Review', render: t => { const c = reviewOf(t).currentRentReview; return c ? <Badge tone="amber">{money(c.rent, false)} from {fmtDate(c.effectiveDate)}</Badge> : 'None'; } }]} />;
 }
 
+const sentence = s => { const x = titleCase(s).toLowerCase(); return x[0].toUpperCase() + x.slice(1); };
 const STEPS = [['tenantSignUp', 'Tenant sign-up'], ['landlordOffer', 'Landlord offer'], ['referencing', 'Referencing'], ['finalSigning', 'Final signing'], ['execute', 'Execute']];
 
 function Progress({ p, onExecute }) {
   const [err, setErr] = useState('');
   if (!p) return null;
   const steps = STEPS.filter(([k]) => p[k]?.isApplicable !== false);
-  const current = steps.find(([k]) => p[k]?.status !== 'complete');
+  const current = steps.find(([k]) => k !== 'landlordOffer' && p[k]?.status !== 'complete');
   return (
     <Card>
       <div className="progress" style={{ gridTemplateColumns: `repeat(${steps.length}, 1fr)` }}>
         {steps.map(([k, label]) => {
-          const done = p[k]?.status === 'complete'; const cur = current?.[0] === k;
+          const done = p[k]?.status === 'complete'; const cur = current?.[0] === k || p[k]?.status === 'in-progress';
           return (
             <div key={k}>
               <div className={'bar' + (done ? ' done' : cur ? ' current' : '')} />
               <div style={{ fontWeight: cur ? 700 : 400 }}>{label}</div>
-              <div className="muted">{done ? <><FaCheckCircle color="#5cb85c" /> Completed</> : cur ? <><FaExclamationCircle color="#f0a43a" /> {titleCase(p[k]?.statusReason || 'In progress')}</> : 'Not started'}</div>
+              <div className="muted">{done ? <><FaCheckCircle color="#5cb85c" /> Completed</> : cur ? <><FaExclamationCircle color="#f0a43a" /> {sentence(p[k]?.statusReason || 'In progress')}</> : 'Not started'}</div>
             </div>
           );
         })}
@@ -98,27 +106,12 @@ function NextStep({ t, act, onContact, onAgreement, onSigning }) {
   if (stage === 5 && agreement) return box('Waiting for signatures', 'The agreement is ready. Email the landlords and tenants who still have to sign it.', waiting + t.landlordsToSign.length > 0 && <Remind label="Email them to sign" />);
   if ([6, 7].includes(stage) && (t.detail?.tenants || []).some(x => x.signedAt) && t.detail?.main?.addedBy && !p.receivedAt && p.total > 0) return box(`Move-in payment: ${money(p.total, false)}`, `First month's rent ${money(p.rent, false)} and deposit ${money(p.deposit, false)}${p.holding ? `, less the holding deposit of ${money(p.holding, false)}` : ''}. The tenants see how to pay in their account.`,
     <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{waiting > 0 && <Remind label="Email tenants to pay" />}<Button onClick={() => confirm('Have you received the full amount?') && act(() => api(`/tenancies/${t.id}/move-in-payment`, { method: 'PUT', body: { received: true } }))}>Mark as received</Button></span>);
-  if (stage === 5 && !agreement) return box('Upload the tenancy agreement', 'The landlord and tenants can read and sign it once it is here.', <Button onClick={onAgreement}>Upload agreement</Button>);
+  if (stage === 5 && !agreement) return box('Add the tenancy agreement', 'Write it from your template or upload your own, under “Tenancy agreement” below. The landlord and tenants can then read and sign it.', <Button onClick={onAgreement}>Upload agreement</Button>);
   if ([3, 4].includes(stage)) return box('Referencing', 'Check the reference forms below. When you are happy with them, move on to final signing.', <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{waiting > 0 && <Remind label="Send a reminder" />}<Button onClick={onSigning}>Go to final signing</Button></span>);
   return null;
 }
 
 const STEP_NAMES = { yourDetails: 'contact details', tenancyDocuments: 'agreement read', tenancyGuide: 'guide signed', metadata: 'about them', marketingPreferences: 'marketing' };
-// The reference form this tenant sent, to pass or send back
-function ReferenceForm({ x, path, act }) {
-  const [open, setOpen] = useState(false), [back, setBack] = useState(false), a = x.answers || {}, send = body => act(() => api(`${path}/references`, { method: 'POST', body }));
-  if (!x.submittedAt) return <div className="sub">Reference form: {x.note ? `sent back (${x.note})` : 'not sent yet'}</div>;
-  return <>
-    <div className="sub">Reference form: {x.passedAt ? `passed by ${x.passedBy} on ${fmtDate(x.passedAt)}` : `received ${fmtDate(x.submittedAt)}`} <button className="link" onClick={() => setOpen(true)}>View</button></div>
-    {open && <Modal title="Reference form" onClose={() => setOpen(false)}>
-      {[['Date of birth', fmtDate(a.dateOfBirth)], ['Share code', a.shareCode], ['Current address', a.currentAddress], ['Lives now', a.housing], ['Landlord or agent', [a.landlordName, a.landlordContact].filter(Boolean).join(' · ')], ['Work', a.employment], ['Yearly income', money(a.yearlyIncome, false)], ['Employer', [a.employerName, a.employerContact].filter(Boolean).join(' · ')], ['Debt judgment in 6 years', a.adverseCredit ? 'Yes' : 'No'], ['Notes', a.notes]].map(([l, y]) => y && <Field key={l} label={l}>{y}</Field>)}
-      <Field label="Files">{(x.files || []).map(f => <div key={f.fileId}><a href={`/api/files/${f.fileId}`} target="_blank" rel="noreferrer">{f.fileName}</a></div>)}</Field>
-      <p className="muted">Contact the landlord and employer, and check the right to rent, yourself. This page only records the result.</p>
-      {back ? <Form submitLabel="Send back" fields={[{ name: 'note', label: 'What should the tenant change?', type: 'textarea', required: true }]} onSubmit={async v => { await send({ result: 'returned', note: v.note }); setOpen(false); setBack(false); }} />
-        : !x.passedAt && <p style={{ display: 'flex', gap: 10 }}><Button onClick={async () => { await send({ result: 'passed' }); setOpen(false); }}>Pass</Button><Button variant="outline" onClick={() => setBack(true)}>Send back</Button></p>}
-    </Modal>}
-  </>;
-}
 // What this tenant did in their own portal
 function TenantPortal({ t, tn, act }) {
   const p = t.portal?.[tn.id]; if (!p) return null;
@@ -127,7 +120,7 @@ function TenantPortal({ t, tn, act }) {
   return <>
     {(done.length > 0 || tn.stage <= 2) && <div className="sub">Application: {done.length} of {p.steps.length} steps{done.length > 0 && done.length < p.steps.length && ` (${done.map(k => STEP_NAMES[k]).join(', ')})`}</div>}
     {a && <div className="sub">{[a.isStudent && 'Student', a.firstTimeRenting && 'First time renting', a.utilitiesHelp && 'Would like help with utilities'].filter(Boolean).join(' · ')}</div>}
-    {tn.stage > 2 && t.tenancy.stage < 6 && (p.references || p.next === 'references') && <ReferenceForm x={p.references || {}} path={path} act={act} />}
+    {tn.stage > 2 && t.tenancy.stage < 6 && (p.references || p.next === 'references') && <div className="sub">References: {refState(p.references)} <Link to={`${base}/tenancy/${t.id}/tenant/${tn.id}/referencing`}>{p.references?.submittedAt && !p.references.passedAt && !p.references.rejectedAt ? 'Review' : 'View'}</Link></div>}
     {tn.guarantor?.name && <div className="sub">Guarantor: {[tn.guarantor.name, tn.guarantor.email, tn.guarantor.phone].filter(Boolean).join(' · ')}</div>}
     {!tn.guarantor?.name && !g && tn.needsGuarantor && <div className="sub">Needs a guarantor</div>}
     {g && <div className="alert"><div><b>Suggested guarantor</b><div>{[g.title, g.firstName, g.lastName].filter(Boolean).join(' ')}</div><div className="sub">{[g.email, g.phone].filter(Boolean).join(' · ')}</div></div><span style={{ display: 'flex', gap: 8 }}><Button onClick={() => answer(true)}>Accept</Button><Button variant="outline" onClick={() => confirm('Refuse this guarantor? The tenant can then suggest someone else.') && answer(false)}>Refuse</Button></span></div>}
@@ -136,26 +129,26 @@ function TenantPortal({ t, tn, act }) {
 }
 
 function RentReview({ t, act, reload }) {
-  const [edit, setEdit] = useState(false), r = t.detail?.['rent-review'] || {}, now = r.currentRentReview, path = `/tenancies/${t.id}/rent-review`;
+  const [edit, setEdit] = useState(false), r = t.detail?.['rent-review'] || {}, now = r.currentRentReview, assured = ['ASSURED', 'AST'].includes(t.tenancy.type), path = `/tenancies/${t.id}/rent-review`;
   return (
     <Card title="Rent reviews" extra={t.tenancy.stage === 6 && <Button onClick={() => setEdit(true)}>{now ? 'Change review' : 'Start a review'}</Button>}>
       <Field label="Rent now">{money(t.detail?.main?.monthlyRentalAmount)}</Field>
-      {now ? <><Field label="New rent">{money(now.rent, false)} from {fmtDate(now.effectiveDate)}</Field><Field label="Started">{fmtDate(now.startedAt)} by {now.startedBy}</Field>
+      {now ? <><Field label="New rent">{money(now.rent, false)} from {fmtDate(now.effectiveDate)}</Field><Field label="Notice given to the tenants on">{fmtDate(now.servedOn)}</Field>{now.billsIncluded && <Field label="Bills in the rent">{now.billsNote || 'Yes'}</Field>}<Field label="Started">{fmtDate(now.startedAt)} by {now.startedBy}</Field>
         <p style={{ display: 'flex', gap: 10 }}><Button disabled={now.effectiveDate > isoDay()} onClick={() => act(() => api(path + '/apply', { method: 'POST' }))}>Apply the new rent</Button><Button variant="ghost" onClick={() => confirm('Cancel this rent review?') && act(() => api(path, { method: 'DELETE' }))}>Cancel review</Button></p>
         {now.effectiveDate > isoDay() && <p className="muted">You can apply it from {fmtDate(now.effectiveDate)}. Until then the rent stays the same.</p>}</> : <Field label="Status">{t.tenancy.stage === 6 ? 'No review in progress' : 'Available once the tenancy is complete'}</Field>}
-      <p className="muted">Give the tenants formal notice yourself: {site.agency.name}'s site does not send it. Check the notice period and how often the rent may go up.</p>
+      {assured && <p className="muted">In England a rent increase needs the official notice, <a href={FORM_4A} target="_blank" rel="noreferrer">Form 4A on GOV.UK</a>, given to the tenants at least 2 months before. The rent can go up once a year, not in the first year, and the new rent starts on the first day of a rent period. This site records it; you give the notice.</p>}
       <DataTable rows={(r.rentReviews || []).map((x, i) => ({ ...x, id: i })).reverse()} empty="No earlier reviews" columns={[{ key: 'd', title: 'From', render: x => fmtDate(x.effectiveDate) }, { key: 'o', title: 'Old rent', render: x => (x.previousRent != null ? money(x.previousRent, false) : '-') }, { key: 'n', title: 'New rent', render: x => (x.rent != null ? money(x.rent, false) : '-') }, { key: 'b', title: 'Applied by', render: x => x.appliedBy || '-' }]} />
-      {edit && <Modal title={now ? 'Change review' : 'Start a rent review'} onClose={() => setEdit(false)}><Form initial={now || {}} fields={[{ name: 'rent', label: 'New monthly rent (£)', type: 'number', required: true }, { name: 'effectiveDate', label: 'New rent starts on', type: 'date', required: true }]} onSubmit={async v => { await api(path, { method: 'PUT', body: v }); setEdit(false); reload(); }} /></Modal>}
+      {edit && <Modal title={now ? 'Change review' : 'Start a rent review'} onClose={() => setEdit(false)}><Form initial={now || { servedOn: isoDay() }} fields={[{ name: 'lastIncrease', label: 'Last rent increase in this tenancy (empty = never)', type: 'date' }, { name: 'rent', label: `New rent, paid ${(FREQUENCY[t.detail?.main?.rentDetails?.paymentFrequency] || FREQUENCY['every-calendar-month']).toLowerCase()} (£)`, type: 'number', required: true }, { name: 'servedOn', label: 'Notice given to the tenants on', type: 'date', required: true }, { name: 'effectiveDate', label: 'New rent starts on', type: 'date', required: true }, { name: 'billsIncluded', label: 'Bills are included in the rent', type: 'checkbox' }, { name: 'billsNote', label: 'Which bills, and how much of the rent?', show: v => v.billsIncluded }]} onSubmit={async v => { await api(path, { method: 'PUT', body: v }); setEdit(false); reload(); }} /></Modal>}
     </Card>
   );
 }
 
-const TTABS = [['overview', 'Overview'], ['details', 'Details'], ['documents', 'Documents'], ['rent-reviews', 'Rent Reviews']];
+const TTABS = [['overview', 'Overview'], ['details', 'Details'], ['documents', 'Documents'], ['rent-reviews', 'Rent Reviews'], ['activity', 'Activity log']];
 
 export function TenancyDetail() {
   const { id, tab = 'overview' } = useParams();
   const nav = useNavigate();
-  const { data: t, error, reload } = useApi(`/tenancies/${id}/full`), [err, setErr] = useState(''), [contact, setContact] = useState(false);
+  const { data: t, error, reload } = useApi(`/tenancies/${id}/full`), [err, setErr] = useState(''), [contact, setContact] = useState(false), [panel, setPanel] = useState('');
   const agents = useApi('/agents', { limit: 1000 }).data?.results;
   const crud = useCrud((mode, r) => (mode === 'del' && r.tenancy ? nav(`${base}/tenancies/all`) : reload()));
   if (error) return <NotFound />;
@@ -175,7 +168,8 @@ export function TenancyDetail() {
         <div className="grid side">
           <Card title="Summary">
             <div className="kv"><div className="label">Address</div>{addr(t.property.address)}</div>
-            <div className="kv"><div className="label">Added by</div>{addedBy(t, agents)}{m.addedBy?.at && `, ${fmtDate(m.addedBy.at)}`}</div>
+            <StaffRow t={t} what="createdBy" label="Created by" name={addedBy(t, agents) + (m.addedBy?.at ? `, ${fmtDate(m.addedBy.at)}` : '')} reload={reload} />
+            <StaffRow t={t} what="administrator" label="Assigned administrator" name={m.administrator?.name || addedBy(t, agents)} reload={reload} />
             <div className="kv"><div className="label">Start date</div>{fmtDate(x.startDate)}</div>
             <div className="kv"><div className="label">Tenancy type</div>{TENANCY_TYPES[x.type]}</div>
             <div className="kv"><div className="label">Contract type</div>{SERVICE_LEVEL[x.serviceLevel] || x.serviceLevel}</div>
@@ -197,9 +191,14 @@ export function TenancyDetail() {
                   <EmailState log={d.emails} tenant={tn} />
                   <TenantPortal t={t} tn={tn} act={act} />
                 </div>
-                <button className="link" onClick={() => crud.edit('tenancies', t)}>Edit</button>
+                <Link to={`${base}/tenancy/${t.id}/tenant/${tn.id}/payments`}>View</Link>
               </div>
             )) : <p className="muted">{x.tenants.length} tenant(s)</p>}
+            {tenants.length > 1 && <p className="sub">Rent split: {tenants.map(y => `${y.contactDetails?.forename} ${money(t.rentShares[y.id], false)}`).join(' · ')}</p>}
+            {m.occupiers?.length > 0 && <p className="sub">Also living there: {m.occupiers.join(', ')}</p>}
+            <p className="actions">{x.stage !== 6 && <Button variant="outline" onClick={() => setPanel('tenant')}>Add tenant</Button>}{tenants.length > 1 && <Button variant="ghost" onClick={() => setPanel('shares')}>Adjust rent shares</Button>}<Button variant="ghost" onClick={() => setPanel('occupiers')}>Permitted occupiers</Button></p>
+            {panel === 'shares' && <RentShares t={t} onClose={() => setPanel('')} reload={reload} />}{panel === 'occupiers' && <Occupiers t={t} onClose={() => setPanel('')} reload={reload} />}
+            {panel === 'tenant' && <Modal wide title="Add new tenant" onClose={() => setPanel('')}><TenantForm t={t} onDone={() => { setPanel(''); reload(); }} /></Modal>}
             {tenants.length > 0 && x.stage !== 6 && <Button variant="outline" onClick={() => setContact(true)}>{d.emails?.some(e => e.status === 'sent') ? 'Contact tenants again' : 'Contact tenants'}</Button>}
             {t.moves.length > 0 && <>
               <h3>Utility moves</h3>
@@ -209,37 +208,14 @@ export function TenancyDetail() {
             </>}
           </Card>
         </div>
+        <div className="grid c2 below">
+          <OfferCard t={t} reload={reload} /><AgreementCard t={t} reload={reload} onUpload={() => crud.add('tenancy_documents', { tenancyId: t.id, type: 'agreement' })} />
+          <ReportCard t={t} reload={reload} /><GuideCard t={t} reload={reload} /><CancelCard t={t} />
+        </div>
       </>}
 
-      {tab === 'details' && (
-        <div className="grid c2">
-          <Card title="Tenancy" extra={<div style={{ display: 'flex', gap: 10 }}><Button variant="outline" onClick={() => crud.edit('tenancies', t)}>Edit tenancy</Button><Button variant="ghost" onClick={() => crud.del('tenancies', t)}>Delete</Button></div>}>
-            <Field label="Tenancy ID">{x.id}</Field>
-            <Field label="Type">{TENANCY_TYPES[x.type]}</Field>
-            <Field label="Status"><Badge tone={x.stage === 6 ? 'green' : 'amber'}>{STAGES[x.stage]}</Badge></Field>
-            <Field label="Start date">{fmtDate(x.startDate)}</Field>
-            <Field label="Contract end date">{x.endDate && fmtDate(x.endDate)}</Field>
-            <Field label="Tenancy end date">{x.tenancyEndDate && fmtDate(x.tenancyEndDate)}</Field>
-            <Field label="Renewal">{x.isRenewal ? 'Yes' : 'No'}</Field>
-            <Field label="Agreement template">{m.tenancyAgreementTemplateName}</Field>
-            <Field label="Guide template">{m.tenancyGuideTemplateName}</Field>
-            <Field label="Pets allowed">{m.petsAllowed == null ? null : m.petsAllowed ? 'Yes' : 'No'}</Field>
-            <Field label="Standing order ref">{m.standingOrderReference}</Field>
-          </Card>
-          <Card title="Money">
-            <Field label="Monthly rent">{money(m.monthlyRentalAmount)}</Field>
-            <Field label="Annual rent">{money(m.annualRentalAmount)}</Field>
-            <Field label="Move-in payment">{d.moveIn?.receivedAt && `Received ${fmtDate(d.moveIn.receivedAt)}, recorded by ${d.moveIn.receivedBy}`}</Field>
-            <Field label="Holding deposit">{money(m.holdingDepositTotalAmount)}</Field>
-            <Field label="Deposit">{dep.type && `${dep.type} · ${money(dep.amount, false)} · ${dep.provider || ''} (${dep.holder || ''})`}</Field>
-            <Field label="Deposit registered">{dep.registeredDate ? fmtDate(dep.registeredDate) : 'No'}</Field>
-            <Field label="Move in monies">{d['move-in-monies/summary'] ? `Requested ${money(d['move-in-monies/summary'].amountRequested)} · Paid ${money(d['move-in-monies/summary'].amountPaid)}` : x.moveInMoniesPaymentMethod}</Field>
-            <Field label="Rent collection">{m.rentCollection?.enabled ? 'Enabled' : 'Not enabled'}</Field>
-          </Card>
-          <Card title="Special conditions">{(m.specialConditions || []).length ? m.specialConditions.map((c, i) => <p key={i}>{c.text || JSON.stringify(c)}</p>) : <p className="muted">None</p>}</Card>
-          <Card title="Additional clauses">{(m.additionalClauses || []).length ? m.additionalClauses.map((c, i) => <p key={i}>{c.title || c.text || JSON.stringify(c).slice(0, 200)}</p>) : <p className="muted">None</p>}</Card>
-        </div>
-      )}
+      {tab === 'activity' && <ActivityLog t={t} />}
+      {tab === 'details' && <TermsCards t={t} onEdit={() => crud.edit('tenancies', t)} />}
 
       {tab === 'documents' && <>
         <Card title="Documents" extra={<Button variant="outline" onClick={() => crud.add('tenancy_documents', { tenancyId: t.id })}>Upload from device</Button>}>

@@ -6,6 +6,8 @@ import { Router } from 'express';
 import { repo } from '../db.js';
 import { notifyAgency, tenancyPage } from '../notify.js';
 import { addDocument, removeDocument, sendFile, tx } from '../crud.js';
+import { answerOffer, offerFor, offerWaits, sendOffer } from '../offers.js';
+import { approveReport, reportFor, reportWaits } from '../references.js';
 import { agreementOf, canSignNow, isActivePolicy, moveOn, runningIds } from '../lifecycle.js';
 
 const r = Router();
@@ -143,8 +145,9 @@ function actionsOf(req, props) {
   const cap = (captured().actions || []).filter(a => req.user.landlordIds.includes(a.landlordId) && ids.has(a.property.id) && !signed[a.tenancyId] && !repo.get('tenancies', a.tenancyId));
   const live = props.flatMap(p => rawTenancies(p).map(t => [t, pendingSigner(req, t, p)]).filter(([, s]) => s).map(([t, landlordId]) => (
     { type: 'signTenancyAgreement', createdAt: null, tenancyId: t.id, landlordId, companyId: company(repo.get('landlords', landlordId)).id, property: { id: p.id, address: toAddress(p.address) } })));
+  const notices = props.flatMap(p => rawTenancies(p).flatMap(t => [offerWaits(t) && ['answerOffer', t.detail.offer.sentAt], reportWaits(t) && ['approveReport', t.detail.report.sentAt]].filter(Boolean).map(([type, createdAt]) => ({ type, createdAt, tenancyId: t.id, landlordId: (p.landlordIds || []).find(id => req.user.landlordIds.includes(id)), companyId: company(repo.get('landlords', (p.landlordIds || []).find(id => req.user.landlordIds.includes(id)))).id, property: { id: p.id, address: toAddress(p.address) } }))));
   const terms = myTerms(req).filter(x => x.status === 'sent' && ids.has(x.propertyId)).map(x => ({ type: 'signTermsOfBusiness', createdAt: x.createdAt, termsId: x.id, landlordId: x.landlordId, companyId: company(repo.get('landlords', x.landlordId)).id, property: { id: x.propertyId, address: toAddress(repo.get('properties', x.propertyId).address) } }));
-  return [...cap, ...terms, ...live];
+  return [...cap, ...notices, ...terms, ...live];
 }
 
 // ---------- routes ----------
@@ -232,6 +235,15 @@ r.post('/tenancy/:id/sign', tx(req => {
   } else setState(req, { signed: { ...state(req).signed, [tenancy.id]: signedAt } });
   return { signedAt };
 }));
+
+// The offer notice and the reference report that the agent sent
+const ownTenancy = req => (/^\d{1,15}$/.test(req.params.id) && myProperties(req).flatMap(rawTenancies).find(t => t.id === +req.params.id)) || fail(404, 'not found');
+r.get('/offer/:id', (req, res) => res.json(offerFor(ownTenancy(req))));
+r.get('/offer/:id/file', (req, res) => sendOffer(res, ownTenancy(req)));
+r.post('/offer/:id', tx(req => answerOffer(ownTenancy(req), req.body, req.user)));
+r.get('/report/:id', (req, res) => res.json(reportFor(ownTenancy(req))));
+r.get('/report/:id/file', (req, res) => { const t = ownTenancy(req); reportFor(t); sendFile(res, t.detail.report.fileId); });
+r.post('/report/:id', tx(req => approveReport(ownTenancy(req), req.body, req.user)));
 
 // Terms of Business
 const termsFor = req => myTerms(req).find(x => String(x.id) === req.params.id) || fail(404, 'not found');

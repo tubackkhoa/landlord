@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { FaCreditCard, FaChevronRight } from 'react-icons/fa';
 import { Page, Card, ResourceTable, Badge, Button, DataTable, Loading } from '../components/ui';
 import { useApi, api, isoDay, base, addr, fmtDate, money, POLICY_STATUS } from '../lib/api';
+import { CLAIM_STATUS, claimGroup, SCHEDULE_STATUS } from '../lib/tenancy';
 import { useCrud, actionsCol, RowActions } from '../components/crud';
 
 const crumb = label => <><Link to={`${base}/rent-protection`}>Rent protection</Link>{label && ' / ' + label}</>;
@@ -34,8 +35,8 @@ export function RentProtectionDashboard() {
       <h2 style={{ margin: '24px 0 14px' }}>Your claims</h2>
       <Card title="Your open claims" extra={<Link to={`${base}/rent-protection/claims`}>View all claims</Link>}>
         <div className="grid c2">
-          {[['Rent schedule needed', 'Upload it to keep the claim moving'], ['Under review', 'New claims pending validation'], ['In mediation', 'Working with the tenant to recover rent'], ['In progress', 'Accepted and moving forward with legal action (where applicable)']]
-            .map(([t, d]) => <div key={t} className="reminder"><b>{s?.claimStatuses?.[t] ?? 0}</b><span><b>{t}</b><div className="muted">{d}</div></span></div>)}
+          {[['schedule', 'Rent schedule needed', 'Send it to keep the claim moving'], ['review', 'Under review', 'New claims pending validation'], ['mediation', 'In mediation', 'Working with the tenant to recover rent'], ['progress', 'In progress', 'Accepted and moving forward with legal action (where applicable)']]
+            .map(([k, t, d]) => <div key={k} className="reminder"><b>{s.openClaims[k]}</b><span><b>{t}</b><div className="muted">{d}</div></span></div>)}
         </div>
       </Card>
       <div id="products" />
@@ -86,14 +87,16 @@ export function LandlordRequests() {
   );
 }
 
+const CLAIM_FILTERS = [{ name: 'status', label: 'Status', options: CLAIM_STATUS.map(x => [x, x]) }, { name: 'schedule', label: 'Rent schedule', options: SCHEDULE_STATUS.map(x => [x, x]) }, { name: 'date', label: 'Claim date', type: 'range' }];
 export function Claims() {
   const crud = useCrud();
   return (
     <Page crumb={crumb('View claims')} title="View claims" actions={<div style={{ display: 'flex', gap: 10 }}><a className="btn outline" style={{ textDecoration: 'none' }} href="/api/export/claims.csv">Download CSV</a><Button onClick={() => crud.add('claims')}>Add claim</Button></div>}>
       {crud.ui}
-      <ResourceTable resource="claims" version={crud.version} columns={[
+      <ResourceTable resource="claims" version={crud.version} filters={CLAIM_FILTERS} columns={[
         { key: 'a', title: 'Property address', render: r => r.address }, { key: 'd', title: 'Claim date', render: r => fmtDate(r.date) },
-        { key: 's', title: 'Status', render: r => r.status }, { key: 'r', title: 'Rent schedule', render: r => r.rentSchedule }, actionsCol(crud, 'claims')]} />
+        { key: 's', title: 'Status', render: r => <Badge tone={{ done: 'grey', progress: 'blue' }[claimGroup(r)] || 'amber'}>{r.status}</Badge> }, { key: 'r', title: 'Rent schedule', render: r => r.rentSchedule },
+        { key: 'o', title: 'Rent owed', render: r => (r.amount == null ? '-' : money(r.amount, false)) }, { key: 'pd', title: 'Payments to date', render: r => money(r.paid || 0, false) }, { key: 'l', title: 'Most recent payment', render: r => fmtDate(r.paidDate) }, actionsCol(crud, 'claims')]} />
     </Page>
   );
 }

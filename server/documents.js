@@ -25,7 +25,7 @@ export function checklist(t) {
   const own = t.detail?.files || [], std = standard(), certs = certificatesOf(t.property.id), p = repo.get('properties', t.property.id), last = type => own.findLast(f => f.type === type);
   const row = (key, label, files, note, without = 'missing') => ({ key, label, note, status: files.length ? 'ready' : without, files: files.map(f => f.fileName) });
   const guides = last('guide') ? [last('guide')] : std.filter(f => f.type === 'guide').slice(-1), others = [...own.filter(f => f.type === 'other'), ...std.filter(f => f.type === 'other' && !own.some(o => o.fileId === f.fileId))];
-  const hasGas = !!p?.detail?.propertyService?.mprn || repo.all('certificates').some(c => c.propertyId === t.property.id && c.certificateType === 'gas-certificate');
+  const hasGas = p?.detail?.propertyService?.gasKnown ? !!p.detail.propertyService.hasGas : !!p?.detail?.propertyService?.mprn || repo.all('certificates').some(c => c.propertyId === t.property.id && c.certificateType === 'gas-certificate');
   return [
     row('terms', 'Tenancy agreement or written statement of terms', ['terms', 'agreement'].map(last).filter(Boolean), 'Tenants must have the written terms before they sign or agree the tenancy.'),
     { ...row('guide', 'Tenancy Guide', guides, 'Without your own guide, tenants get a link to the GOV.UK guide for tenants.', 'link') },

@@ -32,6 +32,9 @@ function migrate(d) {
   if (!d.prepare('PRAGMA table_info(accounts)').all().some(c => c.name === 'is_super')) d.exec('ALTER TABLE accounts ADD COLUMN is_super INTEGER NOT NULL DEFAULT 0; UPDATE accounts SET is_super = is_admin'); // until then every admin had these rights
   if (!d.prepare('PRAGMA table_info(branding)').all().some(c => c.name === 'details')) d.exec('ALTER TABLE branding ADD COLUMN details TEXT');
   if (!d.prepare('PRAGMA table_info(files)').all().some(c => c.name === 'tenancy_id')) d.exec('ALTER TABLE files ADD COLUMN tenancy_id INTEGER'); // contracts and other tenancy documents
+  // claims kept shorter lists of statuses before
+  for (const [k, names] of [['status', { 'Under review': 'Review pending', 'Rent schedule needed': 'Incomplete claim submission', 'In progress': 'Claim accepted' }], ['rentSchedule', { 'Not provided': 'Missing', Provided: 'Submitted' }]])
+    for (const [old, now] of Object.entries(names)) d.prepare(`UPDATE claims SET data = json_set(data, '$.${k}', ?) WHERE json_extract(data, '$.${k}') = ?`).run(now, old);
   return d;
 }
 

@@ -30,15 +30,16 @@ export function coverage() { // % of the properties in use that have cover today
 // ---- signing ----
 export const agreementOf = t => (t.detail?.files || []).findLast(f => f.type === 'agreement');
 export const canSignNow = t => t.tenancy.stage === 5 && !!agreementOf(t);
+export const agentSigns = t => t.detail?.main?.terms?.countersigner === 'agent' && t.tenancy.landlordSigningContract === false;
 const landlordsSigned = x => x.landlordSigningContract === false || x.contractSignedByLandlord || (x.landlords || []).every(l => l.signed);
-export const hasSignature = t => (t.tenancy.landlords || []).some(l => l.signedAt) || (t.detail?.tenants || []).some(x => x.signedAt);
+export const hasSignature = t => !!t.detail?.agentSignature || (t.tenancy.landlords || []).some(l => l.signedAt) || (t.detail?.tenants || []).some(x => x.signedAt);
 
 // Call after a tenant or landlord did their part
 export function moveOn(id) {
   const t = repo.get('tenancies', id), tenants = t.detail?.tenants || [], { stage } = t.tenancy;
   if (!tenants.length) return;
   if ([1, 2].includes(stage) && tenants.every(x => x.stage > 2)) update('tenancies', id, { stage: 3 });
-  if (stage === 5 && landlordsSigned(t.tenancy) && tenants.every(x => x.allSigned)) update('tenancies', id, { stage: 7 });
+  if (stage === 5 && landlordsSigned(t.tenancy) && (!agentSigns(t) || t.detail.agentSignature) && tenants.every(x => x.allSigned)) update('tenancies', id, { stage: 7 });
 }
 
 // ---- what tenants and landlords filled in themselves (kv tenant_state:<tenant id>, landlord_state:<landlord id>) ----
@@ -56,11 +57,14 @@ export const paymentDue = (t, x) => { const p = moveInPayment(t); return isOurs(
 export const landlordsToSign = t => (!canSignNow(t) || t.tenancy.landlordSigningContract === false || t.tenancy.contractSignedByLandlord ? [] : (repo.get('properties', t.property.id)?.landlordIds || []).filter((id, i) => !t.tenancy.landlords?.[i]?.signed).map(id => repo.get('landlords', id)).filter(Boolean));
 // The law gives 30 days from receiving a deposit to protect it and tell the tenants how
 export const depositDeadline = t => (t.detail?.moveIn?.receivedAt && t.detail.deposit?.amount > 0 && !t.detail.deposit.registeredDate ? new Date(Date.parse(t.detail.moveIn.receivedAt) + 30 * 864e5).toISOString().slice(0, 10) : null);
+// The guide was changed after this tenant's application, and they have not signed the new one yet
+export const guideWaits = (t, x) => !!t.detail?.guideRevision && x.stage > 2 && tenantState(x.id).guideSigned?.fileId !== t.detail.guideRevision.fileId;
 // What one tenant (a row of detail.tenants) has to do now, or null while they wait for the agent
 export function nextStep(t, x) {
   const { stage } = t.tenancy;
   if (stage <= 4 && x.stage <= 2) return { key: 'application', title: 'Complete your tenancy application', text: 'There are a few things we need to know before your tenancy can go ahead.', to: `/tenant-application-preview/${x.id}` };
-  if (stage <= 4 && isOurs(t) && !tenantState(x.id).references?.submittedAt) return { key: 'references', title: 'Fill in your reference form', text: 'Your agent needs these details to check your references.', to: `/tenant-references/${x.id}` };
+  if (stage <= 4 && isOurs(t) && x.referencing?.required !== false && !tenantState(x.id).references?.submittedAt) return { key: 'references', title: 'Fill in your reference form', text: 'Your agent needs these details to check your references.', to: `/tenant-references/${x.id}` };
+  if (stage !== 6 && guideWaits(t, x)) return { key: 'guide', title: 'Read and sign the new Tenancy Guide', text: 'Your agent has changed the guide.', to: `/tenant/${x.id}/guide` };
   if (canSignNow(t) && !x.allSigned) return { key: 'sign', title: 'Sign your tenancy agreement', text: 'Read the agreement and sign it to go ahead.', to: `/tenant/${x.id}/sign` };
   if (paymentDue(t, x)) return { key: 'pay', title: 'Pay your first rent and deposit', text: 'See the amount and how to pay.', to: `/tenant_contract_signed/${x.id}` };
   return null;

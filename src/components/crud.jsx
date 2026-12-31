@@ -4,7 +4,10 @@
 import { useState } from 'react';
 import { Modal, Form, FormField, Button } from './ui';
 import { api, useApi, addr, CERT_TYPES, TITLES } from '../lib/api';
-import { DEPOSIT_SCHEMES, depositWeeks, follow, maxDeposit } from '../lib/tenancy';
+import { CLAIM_STATUS, COUNTRIES, DEPOSIT_SCHEMES, depositWeeks, follow, FREQUENCY, maxDeposit, monthlyRent, PROPERTY_TYPES, RENT_DAYS, SCHEDULE_STATUS, TYPES } from '../lib/tenancy';
+import { ClauseList } from './ClauseList';
+import { LandlordForm } from './LandlordForm';
+import { TermsForm } from './TermsForm';
 import '../crud.css';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -14,7 +17,7 @@ const f = (name, label, type, extra) => ({ name, label, type, ...extra });
 const req = { required: true };
 const STAGE_OPTIONS = [[1, 'Draft'], [2, 'Sign up'], [3, 'Referencing'], [5, 'Final signing'], [7, 'Final signing: all signed'], [6, 'Complete']];
 const DOC_TYPES = [...opts(CERT_TYPES), ['other', 'Other document']];
-const CLAIMS = ['Rent schedule needed', 'Under review', 'In mediation', 'In progress', 'Closed'].map(x => [x, x]);
+const CLAIMS = CLAIM_STATUS.map(x => [x, x]), SCHEDULE = SCHEDULE_STATUS.map(x => [x, x]);
 const MOVE_STATUS = [['created', 'Created'], ['sent', 'In progress'], ['supplier-identified', 'Supplier identified'], ['succeeded', 'Completed'], ['failed', 'Failed'], ['cancelled', 'Cancelled'], ['not-applicable', 'N/A']];
 const PROPERTY = f('propertyId', 'Property', 'select', { ...req, from: 'properties' });
 const LEVELS = [['MANAGED_AND_RENT_COLLECTION', 'Fully managed'], ['LET', 'Let only'], ['RENT_COLLECTION', 'Rent collection']];
@@ -32,22 +35,21 @@ export const readFile = file => new Promise((ok, no) => {
 const SPECS = {
   landlords: {
     noun: 'landlord', name: r => r.name, note: 'They are unlinked from their properties and can no longer sign in.',
-    fields: () => [f('name', 'Full name', 'text', req), f('email', 'Email (used to sign in)', 'email', req), f('phone', 'Phone'), f('companyName', 'Company name (optional)'), f('address1', 'Address line 1'), f('address2', 'Address line 2'), f('city', 'Town or city'), f('postcode', 'Postcode'),
-      f('accountName', 'Bank account name'), f('accountNumber', 'Bank account number'), f('accountSortCode', 'Sort code'), f('propertyIds', 'Properties', 'checklist', { from: 'properties' })],
-    read: r => { const b = r.detail?.bankAccount || {}; return { ...r.address, name: r.name, email: r.email, phone: r.phone || r.detail?.contactDetails?.phone, companyName: r.companyName, accountName: b.accountName, accountNumber: b.accountNumber, accountSortCode: b.accountSortCode, propertyIds: r.propertyIds || [] }; },
-    write: v => ({ name: v.name, email: v.email, phone: v.phone || '', companyName: v.companyName || null, propertyIds: v.propertyIds || [], address: { address1: v.address1 || '', address2: v.address2 || '', city: v.city || '', postcode: v.postcode || '' }, detail: { bankAccount: { accountName: v.accountName || '', accountNumber: v.accountNumber || '', accountSortCode: v.accountSortCode || '' } } }),
   },
   properties: {
     noun: 'property', name: r => addr(r.address), note: 'Its certificates, documents, applications and utility moves are deleted too.',
-    fields: r => [f('address1', 'Address line 1', 'text', req), f('address2', 'Address line 2'), f('city', 'Town or city', 'text', req), f('postcode', 'Postcode', 'text', req),
+    fields: r => [f('address1', 'Address line 1', 'text', req), f('address2', 'Address line 2'), f('city', 'Town or city', 'text', req), f('postcode', 'Postcode', 'text', req), f('country', 'UK country', 'select', { ...req, options: COUNTRIES.map(x => [x, x]) }),
+      f('type', 'Property type', 'select', { options: [['', 'Not set'], ...PROPERTY_TYPES.map(x => [x, x[0].toUpperCase() + x.slice(1)])] }), f('typeOther', 'What kind of property?', 'text', { show: v => v.type === 'other' }),
       f('serviceLevel', 'Service level', 'select', { ...req, options: LEVELS }),
-      f('landlordIds', 'Landlords', 'checklist', { from: 'landlords' }), f('bedrooms', 'Bedrooms', 'number'), f('furnishing', 'Furnishing', 'select', { options: [['', 'Not set'], ['furnished', 'Furnished'], ['part-furnished', 'Part furnished'], ['unfurnished', 'Unfurnished']] }),
-      f('billResponsibility', 'Bill responsibility', 'select', { options: [['tenant', 'Tenant'], ['landlord', 'Landlord'], ['agent', 'Agent']] }), f('mpan', 'Electricity MPAN'), f('mprn', 'Gas MPRN'),
+      f('landlordIds', 'Landlords', 'checklist', { from: 'landlords' }), f('bedrooms', 'Bedrooms (0 for a studio)', 'number'), f('bathrooms', 'Bathrooms', 'number'), f('internalArea', 'Floor area (m²)', 'number'), f('furnishing', 'Furnishing', 'select', { options: [['', 'Not set'], ['furnished', 'Furnished'], ['part-furnished', 'Part furnished'], ['unfurnished', 'Unfurnished']] }),
+f('listingsUrl', 'Link to the property listing', 'url'), f('soReference', 'Payment reference for new tenancies (6 to 18 characters)'), f('propertyRegistrationNumber', 'Property registration number (P-XXXX-XXXX)'), f('propertyRegistrationDate', 'Property registration date', 'date'),
+      f('gas', 'Does the property have gas?', 'select', { options: [['', 'Not known'], ['yes', 'Yes'], ['no', 'No']] }), f('hasDayNight', 'Separate day and night electricity meters (Economy 7)', 'checkbox'),
+      f('billResponsibility', 'Who gets the bills while the property is empty?', 'select', { options: [['tenant', 'Not decided'], ['landlord', 'Landlord'], ['agent', 'Agent']] }), f('mpan', 'Electricity MPAN'), f('mprn', 'Gas MPRN'),
       f('isHmo', 'This is an HMO', 'checkbox'), f('hmoLicenceExpiryDate', 'HMO licence expiry', 'date', { show: v => v.isHmo }), ...(r ? [f('archived', 'Archived', 'checkbox')] : [])],
-    initial: { serviceLevel: 'MANAGED_AND_RENT_COLLECTION', landlordIds: [], billResponsibility: 'tenant' },
-    read: r => { const d = r.detail || {}, s = d.propertyService || {}; return { ...r.address, serviceLevel: r.serviceLevel, landlordIds: r.landlordIds || [], bedrooms: d.bedrooms > 0 ? d.bedrooms : '', furnishing: d.furnishing || '', billResponsibility: s.billResponsibility || 'tenant', mpan: s.mpan, mprn: s.mprn, isHmo: d.isHmo, hmoLicenceExpiryDate: day(d.hmoLicenceExpiryDate), archived: r.archived }; },
-    write: v => ({ address: { address1: v.address1, address2: v.address2 || '', city: v.city, postcode: v.postcode }, serviceLevel: v.serviceLevel, landlordIds: v.landlordIds, archived: !!v.archived,
-      detail: { bedrooms: +v.bedrooms || -1, furnishing: v.furnishing || null, isHmo: !!v.isHmo, hmoLicenceExpiryDate: (v.isHmo && v.hmoLicenceExpiryDate) || null, propertyService: { billResponsibility: v.billResponsibility, mpan: v.mpan || null, mprn: v.mprn || null } } }),
+    initial: { serviceLevel: 'MANAGED_AND_RENT_COLLECTION', landlordIds: [], billResponsibility: 'tenant', country: 'England' },
+    read: r => { const d = r.detail || {}, s = d.propertyService || {}; return { ...r.address, serviceLevel: r.serviceLevel, landlordIds: r.landlordIds || [], bedrooms: d.bedrooms >= 0 ? d.bedrooms : '', country: r.address.country || 'England', type: d.type?.type || '', typeOther: d.type?.other || '', bathrooms: d.bathrooms ?? '', internalArea: d.internalArea ?? '', listingsUrl: d.listingsUrl || '', soReference: d.soReference || '', propertyRegistrationNumber: d.propertyRegistrationNumber || '', propertyRegistrationDate: day(d.propertyRegistrationDate), gas: s.gasKnown || s.hasGas ? (s.hasGas ? 'yes' : 'no') : '', hasDayNight: !!s.hasDayNight, furnishing: d.furnishing || '', billResponsibility: s.billResponsibility || 'tenant', mpan: s.mpan, mprn: s.mprn, isHmo: d.isHmo, hmoLicenceExpiryDate: day(d.hmoLicenceExpiryDate), archived: r.archived }; },
+    write: v => ({ address: { address1: v.address1, address2: v.address2 || '', city: v.city, postcode: v.postcode, country: v.country }, serviceLevel: v.serviceLevel, landlordIds: v.landlordIds, archived: !!v.archived,
+      detail: { bedrooms: v.bedrooms === '' || v.bedrooms == null ? -1 : +v.bedrooms, type: v.type ? { type: v.type, other: (v.type === 'other' && v.typeOther) || null } : null, bathrooms: v.bathrooms === '' || v.bathrooms == null ? null : +v.bathrooms, internalArea: v.internalArea === '' || v.internalArea == null ? null : +v.internalArea, listingsUrl: v.listingsUrl || null, soReference: v.soReference || null, propertyRegistrationNumber: v.propertyRegistrationNumber || null, propertyRegistrationDate: v.propertyRegistrationDate || null, furnishing: v.furnishing || null, isHmo: !!v.isHmo, hmoLicenceExpiryDate: (v.isHmo && v.hmoLicenceExpiryDate) || null, propertyService: { billResponsibility: v.billResponsibility, hasGas: v.gas === 'yes', gasKnown: !!v.gas, hasDayNight: !!v.hasDayNight, mpan: v.mpan || null, mprn: v.mprn || null } } }),
   },
   tenancies: { noun: 'tenancy', name: r => `${addr(r.property.address)}, starting ${day(r.tenancy.startDate)}`, note: 'Its utility moves, documents and rent payments are deleted too, and its tenants can no longer see it.' },
   certificates: {
@@ -81,8 +83,8 @@ const SPECS = {
   },
   claims: {
     noun: 'claim', name: r => `claim for ${r.address}`, addNote: 'Recorded here only. The insurer is not contacted.',
-    fields: () => [f('policyId', 'Policy', 'select', { ...req, from: 'policies' }), f('date', 'Claim date', 'date', req), f('amount', 'Rent owed (£)', 'number'), f('status', 'Status', 'select', { ...req, options: CLAIMS }), f('rentSchedule', 'Rent schedule', 'select', { ...req, options: [['Not provided', 'Not provided'], ['Provided', 'Provided']] }), f('notes', 'Notes', 'textarea')],
-    initial: { date: today(), status: 'Under review', rentSchedule: 'Not provided' }, read: r => r, write: v => without(v, 'id', 'address', 'policyReference', 'propertyId'),
+    fields: () => [f('policyId', 'Policy', 'select', { ...req, from: 'policies' }), f('date', 'Claim date', 'date', req), f('amount', 'Rent owed (£)', 'number'), f('status', 'Status', 'select', { ...req, options: CLAIMS }), f('rentSchedule', 'Rent schedule', 'select', { ...req, options: SCHEDULE }), f('paid', 'Total payments made to date (£)', 'number'), f('paidDate', 'Most recent payment', 'date'), f('notes', 'Notes', 'textarea')],
+    initial: { date: today(), status: 'Review pending', rentSchedule: 'Missing' }, read: r => ({ ...r, paid: r.paid || '', paidDate: r.paidDate || '' }), write: v => without(v, 'id', 'address', 'policyReference', 'propertyId'),
   },
   landlord_requests: {
     noun: 'landlord request', name: r => `request from ${r.landlord}`,
@@ -96,8 +98,6 @@ const SPECS = {
   },
   terms: {
     noun: 'terms', name: r => `the terms with ${r.landlord}`,
-    fields: () => [f('landlordId', 'Landlord', 'select', { ...req, from: 'landlords' }), PROPERTY, f('serviceLevel', 'Service level', 'select', { ...req, options: LEVELS }), f('managementFee', 'Fee (for example 10% + VAT)', 'text', req), f('feeFrequency', 'Fee frequency', 'select', { ...req, options: ['Monthly', 'Yearly', 'One-off'].map(x => [x, x]) }), f('text', 'Terms', 'textarea', { ...req, rows: 10 })],
-    initial: { serviceLevel: 'MANAGED_AND_RENT_COLLECTION', feeFrequency: 'Monthly' }, read: r => r, write: v => ({ landlordId: v.landlordId, propertyId: v.propertyId, serviceLevel: v.serviceLevel, managementFee: v.managementFee, feeFrequency: v.feeFrequency, text: v.text }),
   },
   rent_payments: {
     noun: 'payment', name: r => `the payment of £${r.amount}`,
@@ -128,9 +128,13 @@ export function useCrud(onDone) {
   return {
     version,
     add: (r, preset = {}) => setD({ mode: 'add', r, preset }), edit: (r, row) => setD({ mode: 'edit', r, row }), del: (r, row) => setD({ mode: 'del', r, row }),
-    ui: d && (d.mode === 'del' ? <DeleteModal d={d} close={close} done={done} /> : d.r === 'tenancies' ? <TenancyModal d={d} close={close} done={done} /> : <EditModal d={d} close={close} done={done} />),
+    ui: d && (d.mode === 'del' ? <DeleteModal d={d} close={close} done={done} /> : d.r === 'tenancies' ? <TenancyModal d={d} close={close} done={done} /> : OWN_FORMS[d.r] ? <OwnForm d={d} close={close} done={done} /> : <EditModal d={d} close={close} done={done} />),
   };
 }
+
+// Bigger forms with their own component
+const OWN_FORMS = { landlords: (row, onSaved) => <LandlordForm landlord={row} onSaved={onSaved} />, terms: (row, onSaved, preset) => <TermsForm terms={row} preset={preset} onSaved={onSaved} /> };
+const OwnForm = ({ d: { mode, r, row, preset }, close, done }) => <Modal wide title={`${mode === 'edit' ? 'Edit' : 'Add'} ${SPECS[r].noun}`} onClose={close}>{OWN_FORMS[r](row, x => done(mode, x), preset)}</Modal>;
 
 export const RowActions = ({ crud, r, row }) => (
   <span className="row-actions" onClick={e => e.stopPropagation()}>
@@ -173,48 +177,64 @@ function EditModal({ d: { mode, r, row, preset }, close, done }) {
   );
 }
 
-const TENANCY_FIELDS = [f('type', 'Tenancy type', 'select', { ...req, options: [['ASSURED', 'Assured Tenancy'], ['AST', 'AST']] }), f('stage', 'Status', 'select', { ...req, options: STAGE_OPTIONS }), f('startDate', 'Start date', 'date', req), 
+const TENANCY_FIELDS = [f('type', 'Tenancy type', 'select', { ...req, options: opts(TYPES) }), f('stage', 'Status', 'select', { ...req, options: STAGE_OPTIONS }), f('startDate', 'Start date', 'date', req),
   // assured tenancies have no fixed term, so a new one has no end date; "ending" dates are only for tenancies that exist
   f('endDate', 'Contract end date', 'date', { show: (v, row) => v.type === 'AST' || !!row?.tenancy.endDate }),
   f('tenancyEndDate', 'Tenancy end date (only if it is ending)', 'date', { show: (v, row) => !!row }),
-  f('monthlyRent', 'Monthly rent (£)', 'number', req), f('deposit', 'Security deposit (£)', 'number'), f('holdingDeposit', 'Holding deposit already paid (£, optional)', 'number'), f('depositProvider', 'Deposit held with', 'select'), f('depositRegisteredDate', 'Deposit protected on', 'date', { show: (v, row) => !!row }),
+  f('rentFrequency', 'How often is rent paid?', 'select', { ...req, options: opts(FREQUENCY) }), f('rentAmount', 'Rent each time (£)', 'number', req), f('rentDay', 'Rent is paid on', 'select', { options: [['', 'The day the tenancy starts'], ...RENT_DAYS.map(x => [x, x])], show: v => v.rentFrequency === 'every-calendar-month' }), f('firstPayment', 'First payment, only if the first period is shorter (£)', 'number'), f('depositType', 'Kind of deposit', 'select', { ...req, options: [['TRADITIONAL', 'Traditional deposit'], ['ALTERNATIVE', 'Other deposit alternative'], ['NONE', 'There is no deposit']] }), f('deposit', 'Security deposit (£)', 'number', { show: v => v.depositType !== 'NONE' }), f('holdingDeposit', 'Holding deposit already paid (£, optional)', 'number'), f('depositProvider', 'Deposit scheme', 'select', { show: v => v.depositType === 'TRADITIONAL' }), f('depositHolder', 'Who looks after the deposit?', 'select', { options: [['Agent', 'Agent'], ['Landlord', 'Landlord']], show: v => v.depositType === 'TRADITIONAL' }), f('depositRegisteredDate', 'Deposit protected on', 'date', { show: (v, row) => !!row }),
   // assured tenancies carry on instead of being renewed
   f('isRenewal', 'This is a renewal', 'checkbox', { show: (v, row) => !!row && (v.type === 'AST' || row.tenancy.isRenewal) })];
+const MORE_FIELDS = [f('countersigner', 'Who signs the agreement for the landlord?', 'select', { options: [['landlord', 'Landlord'], ['agent', 'Agent']] }), f('standingOrderReference', 'Payment reference (6 to 18 characters)'), f('billsManaged', 'The landlord or agent pays bills', 'checkbox'), f('petsAllowed', 'Pets are allowed', 'checkbox'), f('billsNote', 'Which bills?', 'text', { show: v => v.billsManaged })];
 const TENANT_FIELDS = [f('title', 'Title', 'select', { options: [['', '–'], ...TITLES.map(x => [x, x])] }), f('forename', 'First name', 'text', req), f('surname', 'Last name', 'text', req)];
+const perMonth = v => (+v.rentAmount > 0 ? monthlyRent(v.rentAmount, v.rentFrequency) : 0);
+// The terms of a saved tenancy as form values
+function termsOf(d) {
+  const m = d.main || {}, r = m.rentDetails || {}, t = m.terms || {}, known = FREQUENCY[r.paymentFrequency];
+  return { rentFrequency: known ? r.paymentFrequency : 'every-calendar-month', rentAmount: ((known && r.amount?.amount) ?? m.monthlyRentalAmount?.amount ?? 0) / 100, rentDay: r.chosen ? r.dayOfMonth : '', firstPayment: t.firstPayment ?? '', depositType: d.deposit?.type || 'TRADITIONAL', depositHolder: d.deposit?.holder || 'Agent',
+    countersigner: t.countersigner || 'landlord', standingOrderReference: '', billsManaged: !!t.billsManaged, billsNote: t.billsNote || '', petsAllowed: !!m.petsAllowed, clauses: m.additionalClauses || [], specialConditions: m.specialConditions || [] };
+}
 function TenancyModal({ d: { mode, row, preset }, close, done }) {
   const adding = mode !== 'edit', tenancy = adding ? null : row;
   const { data: props } = useApi('/options/properties'), { data: staff } = useApi(adding ? '/options/agents' : null);
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const [v, setV] = useState(() => {
-    if (mode !== 'edit') return { type: 'ASSURED', stage: 1, startDate: today(), depositProvider: 'DPS Custodial', deposit: '', tenants: [{ key: 1 }], ...preset };
+    if (mode !== 'edit') return { type: 'ASSURED', stage: 1, startDate: today(), depositProvider: 'DPS Custodial', deposit: '', rentFrequency: 'every-calendar-month', depositType: 'TRADITIONAL', depositHolder: 'Agent', countersigner: '', clauses: [], specialConditions: [], tenants: preset?.type === 'EXTERNAL' ? [] : [{ key: 1 }], ...preset };
     const t = row.tenancy, d = row.detail || {};
-    return { propertyId: row.property.id, type: t.type, stage: t.stage === 4 ? 3 : t.stage, startDate: day(t.startDate), endDate: day(t.endDate), tenancyEndDate: day(t.tenancyEndDate), monthlyRent: (d.main?.monthlyRentalAmount?.amount ?? 0) / 100, deposit: d.deposit?.amount ?? '', holdingDeposit: (d.main?.holdingDepositTotalAmount?.amount ?? 0) / 100 || '', depositProvider: d.deposit?.provider || '', depositRegisteredDate: day(d.deposit?.registeredDate), isRenewal: t.isRenewal,
+    return { propertyId: row.property.id, type: t.type, stage: t.stage === 4 ? 3 : t.stage, startDate: day(t.startDate), endDate: day(t.endDate), tenancyEndDate: day(t.tenancyEndDate), ...termsOf(d), deposit: d.deposit?.amount ?? '', holdingDeposit: (d.main?.holdingDepositTotalAmount?.amount ?? 0) / 100 || '', depositProvider: d.deposit?.provider || '', depositRegisteredDate: day(d.deposit?.registeredDate), isRenewal: t.isRenewal,
       tenants: (d.tenants || []).map(x => ({ id: x.id, title: x.contactDetails?.title || '', forename: x.contactDetails?.forename, surname: x.contactDetails?.surname, email: x.email, phone: x.contactDetails?.phone || '', needsGuarantor: x.needsGuarantor })) };
   });
-  const set = (k, x) => setV(o => ({ ...o, [k]: x, ...(adding && k === 'monthlyRent' && { deposit: follow(o.deposit, maxDeposit(o.monthlyRent), maxDeposit(x)) }) }));
-  const fields = TENANCY_FIELDS.filter(x => !x.show || x.show(v, tenancy)).map(x => (x.name === 'depositProvider' ? { ...x, options: [...new Set([...DEPOSIT_SCHEMES, row?.detail?.deposit?.provider].filter(Boolean))].map(k => [k, k]) } : x));
+  const set = (k, x) => setV(o => ({ ...o, [k]: x, ...(adding && ['rentAmount', 'rentFrequency'].includes(k) && { deposit: follow(o.deposit, maxDeposit(perMonth(o)), maxDeposit(perMonth({ ...o, [k]: x }))) }) }));
+  const external = adding && preset?.type === 'EXTERNAL'; // a tenancy arranged elsewhere: only what is needed to keep it here
+  const fields = TENANCY_FIELDS.filter(x => (!x.show || x.show(v, tenancy)) && (!external || ['startDate', 'rentFrequency', 'rentAmount'].includes(x.name))).map(x => (x.name === 'depositProvider' ? { ...x, options: [...new Set([...DEPOSIT_SCHEMES, row?.detail?.deposit?.provider].filter(Boolean))].map(k => [k, k]) } : x));
   const has = k => fields.some(x => x.name === k);
   const setT = (i, k, x) => setV(o => ({ ...o, tenants: o.tenants.map((t, j) => (j === i ? { ...t, [k]: x } : t)) }));
   const submit = async e => {
     e.preventDefault(); setErr(''); setBusy(true);
-    const body = { ...v, propertyId: +v.propertyId, stage: +v.stage, endDate: (has('endDate') && v.endDate) || null, tenancyEndDate: (has('tenancyEndDate') && v.tenancyEndDate) || null, ...(adding && { addedBy: +(v.addedBy ?? staff.me) || null }) };
+    const { standingOrderReference: ref, administrator, ...rest } = v, body = { ...rest, ...(ref && { standingOrderReference: ref }), ...(v.depositType === 'NONE' && { deposit: 0 }), propertyId: +v.propertyId, stage: +v.stage, endDate: (has('endDate') && v.endDate) || null, tenancyEndDate: (has('tenancyEndDate') && v.tenancyEndDate) || null, ...(adding && { addedBy: +(v.addedBy ?? staff.me) || null }) };
     if (mode === 'edit' && row.tenancy.stage === 4 && body.stage === 3) delete body.stage; // both show as "Referencing"
     try {
       const saved = await api(adding ? '/tenancies' : `/tenancies/${row.id}`, { method: adding ? 'POST' : 'PUT', body });
+      if (adding && administrator) await api(`/tenancies/${saved.id}/staff`, { method: 'PUT', body: { administrator: +administrator } });
       await done(mode, saved);
     } catch (x) { setErr(x.message); setBusy(false); }
   };
   return (
-    <Modal wide title={mode === 'edit' ? 'Edit tenancy' : 'Add new tenancy'} onClose={close}>
+    <Modal wide title={mode === 'edit' ? 'Edit tenancy' : external ? 'Add external tenancy' : 'Add new tenancy'} onClose={close}>
       {!props || (adding && !staff) ? <p>Loading…</p> : <form className="form" onSubmit={submit}>
         <div className="form-grid">
           <div className="wide"><FormField f={{ ...PROPERTY, options: props.filter(p => !p.archived || p.id === +v.propertyId).map(p => [p.id, p.label]) }} value={v.propertyId} set={x => set('propertyId', x)} /></div>
           {fields.map(x => <FormField key={x.name} f={x} value={v[x.name]} set={y => set(x.name, y)} />)}
           {adding && <FormField f={f('addedBy', 'Added by', 'select', { ...req, options: staff.agents.map(a => [a.id, a.label]) })} value={v.addedBy ?? staff.me} set={y => set('addedBy', y)} />}
-          {adding && +v.monthlyRent > 0 && <p className="muted wide" style={{ margin: 0 }}>The deposit is filled in as {depositWeeks(+v.monthlyRent)} weeks' rent (£{maxDeposit(v.monthlyRent).toFixed(2)}), the most the law allows. You can change it.</p>}
+          {adding && !external && perMonth(v) > 0 && v.depositType !== 'NONE' && <p className="muted wide" style={{ margin: 0 }}>The deposit is filled in as {depositWeeks(perMonth(v))} weeks' rent (£{maxDeposit(perMonth(v)).toFixed(2)}), the most the law allows. You can change it.</p>}
         </div>
+        {!external && <details className="more-terms"><summary>Agreement, bills and special conditions</summary>
+          <div className="form-grid">{MORE_FIELDS.filter(x => !x.show || x.show(v)).map(x => <FormField key={x.name} f={{ ...x, ...(adding && x.name === 'countersigner' && { options: [['', 'As set on the landlord’s page'], ...x.options] }), ...(x.name === 'standingOrderReference' && row?.detail?.main?.standingOrderReference && { label: `Payment reference (now ${row.detail.main.standingOrderReference}; empty = no change)` }) }} value={v[x.name]} set={y => set(x.name, y)} />)}
+            {adding && <FormField f={f('administrator', 'Who will manage the tenancy?', 'select', { options: [['', 'Same as “Added by”'], ...staff.agents.map(a => [a.id, a.label])] })} value={v.administrator} set={y => set('administrator', y)} />}</div>
+          <ClauseList label="Additional clauses" help="Written into the tenancy agreement." add="Add a clause" value={v.clauses} set={x => set('clauses', x)} />
+          <ClauseList label="Special conditions" help="Shown to the landlord in the offer notice, for example that the carpets are replaced before the tenants move in." add="Add a special condition" plain value={v.specialConditions} set={x => set('specialConditions', x)} />
+        </details>}
         <h3 style={{ margin: 0 }}>Tenants</h3>
-        <p className="muted" style={{ margin: 0 }}>Tenants sign in with the email you enter here. {adding ? 'Nothing is sent yet: on the next page you check the details, then contact them.' : 'To email them, use “Contact tenants” on the tenancy page.'}</p>
+        <p className="muted" style={{ margin: 0 }}>{external ? 'Optional. ' : ''}Tenants sign in with the email you enter here. {external ? 'Nothing is sent to them.' : adding ? 'Nothing is sent yet: on the next page you check the details, then contact them.' : 'To email them, use “Contact tenants” on the tenancy page.'}</p>
         {v.tenants.map((t, i) => (
           <div className="tenant-row" key={t.id ?? 'n' + t.key}>
             {TENANT_FIELDS.map(x => <FormField key={x.name} f={x} value={t[x.name]} set={y => setT(i, x.name, y)} />)}

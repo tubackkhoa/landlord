@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { FaBolt, FaHome, FaFilter, FaShieldAlt, FaUmbrella, FaLeaf, FaFire, FaLightbulb, FaFilePdf, FaUpload, FaPen, FaTrash, FaCalendarAlt, FaChevronDown, FaChevronUp, FaClock, FaUserCheck, FaUser, FaMinusCircle } from 'react-icons/fa';
 import { Page, Card, Badge, Button, Tabs, Loading, Modal, NotFound } from '../components/ui';
 import { ContactCard, hasContact } from '../components/SiteInfo';
+import { TermsView } from '../components/TermsForm';
 import { api, useApi, fmtDate, money, SERVICE_LEVEL, titleCase, UTILITY_STATUS } from '../lib/api';
 import { readFile } from '../components/crud';
 import { useSession } from '../auth/session';
@@ -14,7 +15,8 @@ const full = a => [a.line1, a.line2, a.line3, a.postcode, a.country].filter(Bool
 const MGMT = { fullyManaged: 'Fully managed', managedAndRentCollection: 'Fully managed', letOnly: 'Let only', rentCollection: 'Rent collection' };
 const TTYPE = { ast: 'AST', assured: 'Assured Tenancy' };
 const TSTATUS = { past: ['Completed', 'grey'], current: ['Active tenancy', 'green'], upcoming: ['Upcoming', 'blue'], openApplication: ['Open application', 'blue'] };
-const ACTION = { signTenancyAgreement: 'Sign Rental Contract', signTermsOfBusiness: 'Sign Terms of Business', amlCheck: 'Complete AML check' };
+const ACTION = { signTenancyAgreement: 'Sign Rental Contract', signTermsOfBusiness: 'Sign Terms of Business', amlCheck: 'Complete AML check', answerOffer: 'Answer the offer for your property', approveReport: 'Approve the reference report' };
+const PAGE = { answerOffer: 'offer', approveReport: 'report' };
 const DOCS = { epc: ['EPC', FaLeaf], gasSafety: ['Gas safety', FaFire], eicr: ['EICR', FaLightbulb] };
 // Runs a save, shows the server's message if it is refused
 function useSave() {
@@ -39,13 +41,13 @@ export function LandlordHubHome() {
       <div className={'ll-grid' + (hasContact() ? '' : ' one')}>
         <div>
           <Card title={<><FaBolt /> Action centre</>}>
-            <p>Contracts and Terms of Business that need your signature appear here. For anything else, please check your email.</p>
+            <p>Offers to answer, and contracts and Terms of Business to sign, appear here. For anything else, please check your email.</p>
             {data.actions.length === 0 && <div className="ll-box muted">You're all caught up — no actions due.</div>}
             {data.actions.map(a => (
-              <div key={a.type + (a.tenancyId ?? a.termsId)} className="ll-box ll-action">
+              <div key={a.type + (a.termsId ?? a.tenancyId)} className="ll-box ll-action">
                 <div><b>{ACTION[a.type] || titleCase(a.type)}</b><div className="muted">{full(a.property.address)}</div></div>
                 <span className="ll-due"><FaClock color="#f0932b" /> Due now</span>
-                <Button onClick={() => nav(a.termsId ? `/landlord-hub/terms/${a.termsId}` : `/landlord-hub/sign/${a.tenancyId}`)}>Review and sign</Button>
+                <Button onClick={() => nav(a.termsId ? `/landlord-hub/terms/${a.termsId}` : `/landlord-hub/${PAGE[a.type] || 'sign'}/${a.tenancyId}`)}>{PAGE[a.type] ? 'Review' : 'Review and sign'}</Button>
               </div>
             ))}
           </Card>
@@ -233,6 +235,30 @@ function PropertyTenancies({ d }) {
 
 const plain = s => s.trim().replace(/\s+/g, ' ').toLowerCase();
 // Action centre → "Review and sign" (rental contract)
+// The offer notice that the agent sent: accept or refuse it
+export function OfferNotice() {
+  const { id } = useParams(), { data: o, error, reload } = useApi(`/landlord/offer/${id}`), [note, setNote] = useState(''), { save, busy, error: saveError } = useSave();
+  if (error) return <NotFound />; if (!o) return null;
+  const answer = a => (a === 'accepted' || confirm('Refuse this offer?')) && save(async () => { await api(`/landlord/offer/${id}`, { method: 'POST', body: { answer: a, note, version: o.version } }); reload(); });
+  return (
+    <Page crumb={<><Link to="/landlord-hub/home">Home</Link> / Offer</>} title="An offer for your property" sub={o.address}><Card className="narrow">
+      <p>Sent on {fmtDate(o.sentAt)}. <a href={`/api/landlord/offer/${id}/file`} target="_blank" rel="noreferrer">Open the offer notice</a></p>
+      {o.answer ? <p><Badge tone={o.answer === 'accepted' ? 'green' : 'red'}>{titleCase(o.answer)}</Badge> by {o.answeredBy} on {fmtDate(o.answeredAt)}. <Link to="/landlord-hub/home">Back to home</Link></p> : <div className="form">
+        <label><span>A message for your agent (optional)</span><textarea className="input" rows={3} value={note} onChange={e => setNote(e.target.value)} /></label>{saveError}
+        <div className="actions"><Button disabled={busy} onClick={() => answer('accepted')}>Accept the offer</Button><Button variant="outline" disabled={busy} onClick={() => answer('refused')}>Refuse</Button></div></div>}
+    </Card></Page>
+  );
+}
+export function ReferenceReport() {
+  const { id } = useParams(), { data: r, error, reload } = useApi(`/landlord/report/${id}`), { save, busy, error: saveError } = useSave(); if (error) return <NotFound />; if (!r) return null;
+  return (
+    <Page crumb={<><Link to="/landlord-hub/home">Home</Link> / Reference report</>} title="Reference report" sub={r.address}><Card className="narrow">
+      <p>Sent on {fmtDate(r.sentAt)}. <a href={`/api/landlord/report/${id}/file`} target="_blank" rel="noreferrer">Open the report</a></p>
+      {r.approvedAt ? <p><Badge tone="green">Approved</Badge> by {r.approvedBy} on {fmtDate(r.approvedAt)}. <Link to="/landlord-hub/home">Back to home</Link></p> : r.signOff ? <>{saveError}<Button disabled={busy} onClick={() => save(async () => { await api(`/landlord/report/${id}`, { method: 'POST', body: { version: r.version } }); reload(); })}>Approve these tenants</Button><p className="muted">Do you have doubts? Contact your agent instead.</p></> : <p>You don't have to do anything. <Link to="/landlord-hub/home">Back to home</Link></p>}
+    </Card></Page>
+  );
+}
+
 export function SignContract() {
   const { id } = useParams();
   const { session } = useSession();
@@ -275,8 +301,7 @@ export function SignTerms() {
   return (
     <Page crumb={<><Link to="/landlord-hub/home">Home</Link> / Terms of Business</>} title="Terms of Business" sub={x.address}>
       <Card title={`With ${x.company.name}`}>
-        <div className="ll-details"><div><h4>Service level</h4>{SERVICE_LEVEL[x.serviceLevel]}</div><div><h4>Fee</h4>{x.managementFee}, {x.feeFrequency.toLowerCase()}</div></div>
-        <h4>Terms</h4><p className="long-text">{x.text}</p>
+        <TermsView x={x} />
       </Card>
       <Card title="Signature">{x.status === 'signed' ? <p><Badge tone="green">Signed</Badge> By {x.signedBy} on {fmtDate(x.signedAt)}. <Link to="/landlord-hub/home">Back to home</Link></p> : (
         <form className="form" onSubmit={e => { e.preventDefault(); save(async () => { await api(`/landlord/terms/${id}/sign`, { method: 'POST', body: { name, version: x.version } }); reload(); }); }}>

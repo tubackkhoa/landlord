@@ -1,5 +1,6 @@
 // Emails to tenants, sent from the connected Gmail account (gmail.js). Every attempt is kept in tenancy.detail.emails.
-import { agency, origin, repo } from './db.js';
+import crypto from 'node:crypto';
+import { agency, db, origin, repo } from './db.js';
 import { theme } from './branding.js';
 import { textOn } from '../shared/theme.js';
 import { fail, isEmail, transaction, update } from './crud.js';
@@ -7,6 +8,7 @@ import { attachStandard, forEmail, GOV_GUIDE } from './documents.js';
 import { landlordsToSign, nextStep } from './lifecycle.js';
 import { PLATFORM_NAME } from '../shared/platform.js';
 import { gmailRoutes, gmailStatus, sendGmail } from './gmail.js';
+import { note } from './journal.js';
 
 const SETTINGS_PAGE = '/company/main/agent-manage-company/integrations';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -70,7 +72,35 @@ const testMessage = () => {
   return { fromName: name, subject: 'Test email: Gmail is connected', text, html: `<p>${esc(text)}</p>` };
 };
 
+// Sends one email and keeps it with the tenancy (detail.emails), text included, so an agent can read it and send it again
+const stamp = (who, message, user, about) => ({ id: crypto.randomUUID(), ...who, to: message.to, at: new Date().toISOString(), by: user?.name || 'System', about, subject: message.subject, text: message.text, html: message.html, ...(message.attachments?.length && { documents: message.attachments.map(a => a.fileName), fileIds: message.attachments.map(a => a.fileId).filter(Boolean) }) });
+const keep = (id, entries) => { const t = id && repo.get('tenancies', id); if (t) repo.update('tenancies', id, { detail: { ...t.detail, emails: [...(t.detail?.emails || []), ...entries] } }); };
+export async function sendAndKeep(id, user, who, about, message) {
+  const entry = { ...stamp(who, message, user, about), ...await sendGmail(message) }; if (id) transaction(() => keep(id, [entry]));
+  if (entry.status === 'failed') console.error(`email for tenancy ${id} failed: ${entry.error}`); return entry;
+}
+const toTenant = (t, x, subject, lines, link, label, attachments) => { const { company, agency, end } = sender(); return letter({ agency, company, to: x.email, subject: `${subject}: ${addressOf(t)}`, link, label, end, attachments, lines: [greeting(x), ...lines] }); };
+export const cancelMessage = (t, x) => { const { company, name } = sender(); return toTenant(t, x, 'Your tenancy will not go ahead', [`The tenancy at ${addressOf(t)}, planned from ${day(t.tenancy.startDate)}, has been cancelled. You don't have to do anything else in your account.`, `Do you have questions, for example about a holding deposit? Please contact ${name}${company.phone ? ` on ${company.phone}` : ''}.`], `${origin()}/#/sign-in?role=tenant`, 'Open your account'); };
+export const guarantorMessage = (t, x) => toTenant(t, x, 'Please suggest a guarantor', ['Your agent needs a guarantor for your tenancy: someone who pays the rent if you cannot. Please send their details in your account.'], signIn('tenant', `/provide-guarantor/${x.id}`), 'Add a guarantor');
+export const guideMessage = (t, x, attachments) => toTenant(t, x, 'Your Tenancy Guide has changed', ['Your agent has changed the Tenancy Guide. Please read the new version and sign it.'], signIn('tenant', `/tenant/${x.id}/guide`), 'Read and sign', attachments);
+export function refereeMessage(kind, { to, name }, tenant, answers, token) {
+  const { company, name: agencyName, agency, end } = sender(), who = tenant.contactDetails?.fullname;
+  return letter({ agency, company, to, subject: `Reference for ${who}`, link: `${origin()}/#/referee/${token}`, label: 'Fill in the form', end, lines: [`Dear ${name},`, kind === 'landlord' ? `${who} wants to rent a home through ${agencyName} and named you as the landlord or agent of ${answers.currentAddress || 'their current home'}.` : `${who} wants to rent a home through ${agencyName} and named you as their employer.`, 'They agreed that we may ask you. Please answer a few short questions; it takes about 2 minutes.'] });
+}
+export const offerMessage = (t, l, file) => ({ ...landlordMessage(l, `An offer for your property: ${addressOf(t)}`, `We have received an offer for ${addressOf(t)}, starting on ${day(t.tenancy.startDate)}. Please read the attached notice and tell us whether you accept it.`, `/landlord-hub/offer/${t.id}`), attachments: [file] });
+export const reportMessage = (t, l, file, signOff) => ({ ...landlordMessage(l, `Reference report: ${addressOf(t)}`, `Attached is the reference report of the tenants for ${addressOf(t)}. ${signOff ? 'Please read it and approve the tenants in your account.' : 'You can read it at any time in your account. You do not have to do anything.'}`, `/landlord-hub/report/${t.id}`), attachments: [file] });
+
 export function mailRoutes(app) {
+  // An email that was sent before: read it, send it again, or send yourself a copy
+  const kept = req => { const t = (/^\d{1,15}$/.test(req.params.id) && repo.get('tenancies', req.params.id)) || fail(404, 'not found'), e = (t.detail?.emails || []).find(e => e.id === req.params.eid) || fail(404, 'not found'); return [t, e]; };
+  app.post('/api/tenancies/:id/emails/:eid/again', async (req, res) => {
+    const [t, e] = kept(req), copy = req.body?.to === 'me'; if (!gmailStatus().ready) fail(503, "Gmail isn't connected yet"); if (copy && !isEmail(req.user.email)) fail(400, 'Your user has no email address');
+    const person = e.tenantId ? t.detail.tenants.find(x => x.id === e.tenantId) : repo.get('landlords', e.landlordId); if (!copy && !person) fail(409, 'This person is no longer on the tenancy');
+    const attachments = (e.fileIds || []).map(id => db.prepare('SELECT id fileId, name fileName, mime, content FROM files WHERE id = ?').get(id)).filter(Boolean).map(f => ({ ...f, content: Buffer.from(f.content) }));
+    const message = { fromName: sender().agency, replyTo: sender().company.email, to: copy ? req.user.email : person.email, subject: e.subject, text: e.text, html: e.html, attachments };
+    const out = copy ? await sendGmail(message) : await sendAndKeep(t.id, req.user, { tenantId: e.tenantId, landlordId: e.landlordId }, e.about, message); if (out.status !== 'sent') fail(502, `The email could not be sent: ${out.error}`);
+    res.json({ to: message.to });
+  });
   gmailRoutes(app, { settingsPage: SETTINGS_PAGE, testMessage });
   // Emails every tenant on the tenancy; answers with one result per person. { type: 'next' } emails only those with something to do, landlords who have to sign too
   app.post('/api/tenancies/:id/emails', async (req, res) => {
@@ -81,16 +111,16 @@ export function mailRoutes(app) {
     const landlords = next ? landlordsToSign(t).filter(l => isEmail(l.email)) : [];
     if (!tenants.length && !landlords.length) fail(400, next ? 'Nobody has anything to do at the moment' : 'This tenancy has no tenants with an email address');
     if (!next) t = transaction(() => attachStandard(t, req.user.name)); const files = next ? null : forEmail(t);
-    const results = [];
-    for (const x of tenants) results.push({ tenantId: x.id, to: x.email, at: new Date().toISOString(), by: req.user.name, about: next ? nextStep(t, x).title : 'Tenancy details and documents', ...(files && { documents: files.attachments.map(a => a.fileName) }), ...await sendGmail(next ? nextStepMessage(t, x, nextStep(t, x)) : inviteMessage(t, x, files)) });
-    for (const l of landlords) results.push({ landlordId: l.id, to: l.email, at: new Date().toISOString(), by: req.user.name, about: 'Sign the tenancy agreement', ...await sendGmail(landlordAgreementMessage(t, l)) });
+    const results = [], send = async (who, about, message) => results.push({ ...stamp(who, message, req.user, about), ...await sendGmail(message) });
+    for (const x of tenants) await send({ tenantId: x.id }, next ? nextStep(t, x).title : 'Tenancy details and documents', next ? nextStepMessage(t, x, nextStep(t, x)) : inviteMessage(t, x, files));
+    for (const l of landlords) await send({ landlordId: l.id }, 'Sign the tenancy agreement', landlordAgreementMessage(t, l));
     for (const r of results) if (r.status === 'failed') console.error(`email for tenancy ${t.id}, ${r.tenantId ? `tenant ${r.tenantId}` : `landlord ${r.landlordId}`} failed: ${r.error}`);
     const now = repo.get('tenancies', t.id); // it may have been edited or deleted while sending
     if (now) transaction(() => {
-      repo.update('tenancies', t.id, { detail: { ...now.detail, emails: [...(now.detail?.emails || []), ...results] } });
+      keep(t.id, results); if (results.some(r => r.status === 'sent')) note(t.id, req.user, `Emailed ${results.filter(r => r.status === 'sent').map(r => r.to).join(', ')}: ${results[0].about}`);
       if (!next && now.tenancy.stage === 1 && results.some(r => r.status === 'sent')) update('tenancies', t.id, { stage: 2 }, { user: req.user }); // invited, so no longer a draft
     });
-    res.json({ results });
+    res.json({ results: results.map(({ html, text, ...r }) => r) });
   });
   // Terms of Business: asks the landlord to sign
   app.post('/api/terms/:id/email', async (req, res) => {

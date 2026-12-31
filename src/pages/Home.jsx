@@ -33,7 +33,7 @@ function TenantRequests({ rows, reload }) {
 export default function Home() {
   const { data: d, error, reload } = useApi('/dashboard');
   const { data: session } = useApi('/session');
-  const [stage, setStage] = useState('drafts');
+  const [stage, setStage] = useState('drafts'), [kind, setKind] = useState('all');
   const nav = useNavigate();
   if (!d) return <Loading error={error} reload={reload} />;
   const pct = d.coverage;
@@ -43,7 +43,7 @@ export default function Home() {
     [FaAward, '#e8a33d', d.certStats?.expiringCertificatesCount, 'Expiring in < 30 days', `${base}/property-certificates`],
     [FaPoundSign, '#3a9b88', d.unpaidMoveIns, 'Open tenancies with outstanding move in payments', `${base}/tenancies/open`],
   ];
-  const rows = d.stages[stage] || [];
+  const chosen = list => (list || []).filter(r => kind === 'all' || !!T(r).isRenewal === (kind === 'renewals')), rows = chosen(d.stages[stage]);
   return (
     <Page>
       <h1>Hello, {session?.user?.forename?.trim() || 'there'}</h1>
@@ -73,9 +73,9 @@ export default function Home() {
       </div>
 
       <p className="muted" style={{ textAlign: 'right' }}>Looking for completed tenancies? Find them on the <Link to={`${base}/tenancies/all`}>Tenancies page</Link>.</p>
-      <Card title={`Open applications`} extra={<span className="muted">All ({d.counts?.all}) · Renewals ({d.counts?.renewals}) · New ({d.counts?.nonRenewals})</span>}>
+      <Card title={`Open applications`} extra={<div className="choice-row" role="radiogroup" aria-label="Kind of application">{[['all', 'All', d.counts?.all], ['renewals', 'Renewals', d.counts?.renewals], ['new', 'New', d.counts?.nonRenewals]].map(([k, l, n]) => <label key={k}><input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /> {l} ({n})</label>)}</div>}>
         <div className="stat-tabs">
-          {STAGE_TABS.map(([k, label]) => <button key={k} className={stage === k ? 'active' : ''} onClick={() => setStage(k)}>{label}<b>{d.stages[k]?.length ?? 0}</b></button>)}
+          {STAGE_TABS.map(([k, label]) => <button key={k} className={stage === k ? 'active' : ''} onClick={() => setStage(k)}>{label}<b>{chosen(d.stages[k]).length}</b></button>)}
         </div>
         <p className="muted">{STAGE_TABS.find(s => s[0] === stage)[2]}</p>
         <DataTable rows={rows} empty="There are no tenancies in this stage." onRowClick={r => nav(`${base}/tenancy/${r.id}/overview`)} columns={[

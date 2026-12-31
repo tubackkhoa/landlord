@@ -3,9 +3,13 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { FaBuilding } from 'react-icons/fa';
 import { Page, Card, ResourceTable, Tabs, Field, DataTable, Badge, Button, NotFound, Modal, Form } from '../components/ui';
 import { useApi, api, isoDay, isStored, base, addr, fmtDate, TENANCY_TYPES, STAGES, UTILITY_STATUS, SERVICE_LEVEL, CERT_TYPES, certStatus, POLICY_STATUS, site } from '../lib/api';
+import { COUNTRIES } from '../lib/tenancy';
 import { useCrud, actionsCol, RowActions } from '../components/crud';
 import { applicationStatus, useApplicationForms } from '../components/Applications';
 
+const PROPERTY_FILTERS = [{ name: 'status', label: 'Status', options: [['occupied', 'Occupied'], ['vacant', 'Vacant'], ['archived', 'Archived']] }, { name: 'serviceLevel', label: 'Service level', options: [['MANAGED_AND_RENT_COLLECTION', 'Fully managed'], ['RENT_COLLECTION', 'Rent collection'], ['LET', 'Let only']] }, { name: 'country', label: 'Country', options: COUNTRIES.map(x => [x, x]) }];
+const BILLS = { landlord: 'Landlord', agent: 'Agent' };
+const registration = d => (d.propertyRegistrationNumber ? `${d.propertyRegistrationNumber}${d.propertyRegistrationDate ? `, ${fmtDate(d.propertyRegistrationDate)}` : ''}` : d.propertyRegistrationStatus === 'window_not_open' ? 'Not open yet' : d.propertyRegistrationStatus || 'Unknown');
 export function Properties() {
   const nav = useNavigate();
   const { data: ll } = useApi('/landlords', { limit: 1000 });
@@ -14,7 +18,7 @@ export function Properties() {
   return (
     <Page title="Properties" sub={<><FaBuilding /> {site.agency.name}</>} actions={<Button onClick={() => crud.add('properties')}>Add property</Button>}>
       {crud.ui}
-      <ResourceTable version={crud.version} resource="properties" params={{ sort: 'address.address1' }} onRowClick={r => nav(`${base}/agent_manage_property/${r.id}/overview`)} columns={[
+      <ResourceTable version={crud.version} resource="properties" filters={PROPERTY_FILTERS} params={{ sort: 'address.address1' }} onRowClick={r => nav(`${base}/agent_manage_property/${r.id}/overview`)} columns={[
         { key: 'a', title: 'Address', render: r => <><div>{addr(r.address)}</div><div className="sub">{(r.landlordIds || []).map(id => names[id]).filter(Boolean).join(', ')}</div></> },
         { key: 's', title: 'Service level', render: r => SERVICE_LEVEL[r.serviceLevel] || '-' },
         { key: 'st', title: 'Property status', render: r => r.archived ? <Badge>Archived</Badge> : r.currentTenancies?.length ? <Badge tone="green">Occupied</Badge> : <Badge>Vacant</Badge> },
@@ -112,7 +116,7 @@ export function PropertyDetail() {
           </div>
           <div><Button variant="ghost" onClick={() => crud.edit('properties', p)}>✎ Edit property</Button> <Button variant="ghost" onClick={() => crud.del('properties', p)}>Delete</Button></div>
         </div>
-        <div style={{ marginTop: 14 }}><Badge>PRS: {d.propertyRegistrationStatus === 'window_not_open' ? 'Window not open' : d.propertyRegistrationStatus || 'Unknown'}</Badge> {p.archived && <Badge>Archived</Badge>}</div>
+        <div style={{ marginTop: 14 }}><Badge>Property registration: {registration(d)}</Badge> {p.archived && <Badge>Archived</Badge>}</div>
       </Card>
       {crud.ui}{forms.ui}
       <Tabs items={PTABS.map(k => ({ to: `${base}/agent_manage_property/${id}/${k}`, label: k[0].toUpperCase() + k.slice(1) }))} />
@@ -123,9 +127,16 @@ export function PropertyDetail() {
             <Field label="Licence">{licenceText(p.licence)}</Field>
             <Field label="Utility Management">{activeMove ? <>Active {activeMove.type.replace('-', ' ')} <a onClick={() => nav(`${base}/agent_manage_property/${id}/utilities`)}>View details</a></> : 'No active moves'}</Field>
             <Field label="Service level">{SERVICE_LEVEL[p.serviceLevel] || SERVICE_LEVEL[d.managementServiceLevel]}</Field>
-            <Field label="Bedrooms">{d.bedrooms > 0 ? d.bedrooms : null}</Field>
+            <Field label="Property type">{d.type?.type === 'other' ? d.type.other || 'Other' : d.type?.type && d.type.type[0].toUpperCase() + d.type.type.slice(1)}</Field>
+            <Field label="Bedrooms">{d.bedrooms > 0 ? d.bedrooms : d.bedrooms === 0 ? 'Studio' : null}</Field>
+            <Field label="Bathrooms">{d.bathrooms}</Field>
+            <Field label="Floor area">{d.internalArea ? `${d.internalArea} m²` : null}</Field>
+            <Field label="Listing">{/^https?:/.test(d.listingsUrl || '') && <a href={d.listingsUrl} target="_blank" rel="noreferrer">Open the listing</a>}</Field>
+            <Field label="Payment reference">{d.soReference}</Field>
             <Field label="Furnishing">{d.furnishing}</Field>
-            <Field label="Bill responsibility">{d.propertyService?.billResponsibility}</Field>
+            <Field label="Bills while empty">{BILLS[d.propertyService?.billResponsibility] || 'Not decided'}</Field>
+            <Field label="Gas">{d.propertyService?.hasGas ? 'Yes' : d.propertyService?.gasKnown ? 'No gas' : null}</Field>
+            <Field label="Day and night meters">{d.propertyService?.hasDayNight ? 'Yes (Economy 7)' : 'No'}</Field>
             <Field label="Electricity MPAN">{d.propertyService?.mpan}</Field>
             <Field label="Gas MPRN">{d.propertyService?.mprn}</Field>
             <Field label="Rent protection">{p.rpPolicies.length ? p.rpPolicies.map(x => <Badge key={x.id} tone={POLICY_STATUS[x.policyStatus]?.[1]}>{x.uniqueReferenceNumber} · {x.policyStatus}</Badge>) : 'Not covered'}</Field>
@@ -139,7 +150,7 @@ export function PropertyDetail() {
             <Button variant="outline" onClick={() => crud.add('moves', { propertyId: p.id })}>Add a move out</Button>
           </Card>
         </div>
-        <Card title={`Tenancies (${p.tenancies.length})`} extra={<Button onClick={() => crud.add('tenancies', { propertyId: p.id })}>Add new tenancy</Button>}>
+        <Card title={`Tenancies (${p.tenancies.length})`} extra={<div className="actions"><Button variant="outline" onClick={() => crud.add('tenancies', { propertyId: p.id, type: 'EXTERNAL', stage: 6 })}>Add external tenancy</Button><Button onClick={() => crud.add('tenancies', { propertyId: p.id })}>Add new tenancy</Button></div>}>
           <DataTable rows={[...p.tenancies].sort((x, y) => y.tenancy.startDate.localeCompare(x.tenancy.startDate))} onRowClick={t => nav(`${base}/tenancy/${t.id}/overview`)} columns={[
             { key: 's', title: 'Start date', render: t => fmtDate(t.tenancy.startDate) },
             { key: 'e', title: 'End date', render: t => fmtDate(t.tenancy.tenancyEndDate || t.tenancy.endDate) },

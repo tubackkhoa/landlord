@@ -5,6 +5,9 @@ import { db, repo, RESOURCES } from './db.js';
 import { agreementOf, currentTenancyIds, hasSignature, isEndingSoon, today, withOccupancy, withPolicyStatus } from './lifecycle.js';
 import { agentOf, buildTenancy } from './crud-tenancy.js';
 import { agentEmailChanged, agentRemoved } from './accounts.js';
+import { note } from './journal.js';
+import { filterOf } from './filters.js';
+import { AML_STATUS, CERTIFICATES, CLAIM_STATUS, COUNTRIES, FEE_FREQUENCY, FEE_TYPES, feeText, goodReference, LETTING_RIGHTS, PROPERTY_TYPES, SCHEDULE_STATUS } from '../src/lib/tenancy.js';
 
 const company = () => { const c = repo.kvGet('company'); return { id: c.id, name: c.name }; };
 export const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -24,7 +27,7 @@ export const newToken = () => crypto.randomBytes(24).toString('base64url');
 const save = (r, id, patch) => repo.update(r, id, patch);
 const where = (r, fn) => repo.all(r).filter(fn);
 
-const SERVICE_LEVELS = ['MANAGED_AND_RENT_COLLECTION', 'LET', 'RENT_COLLECTION'], FEE_FREQUENCY = ['One-off', 'Monthly', 'Yearly'];
+const SERVICE_LEVELS = ['MANAGED_AND_RENT_COLLECTION', 'LET', 'RENT_COLLECTION'], CERTIFICATE_BY = ['agent', 'landlord'];
 
 // Text fields may arrive as numbers; anything else that isn't text is refused
 const TEXT = { landlords: ['name', 'email', 'phone', 'companyName'], applications: ['applicantName', 'applicantEmail', 'applicantPhoneNumber'], agents: ['fullname', 'email', 'job_role'], claims: ['notes'], terms: ['managementFee', 'text'], rent_payments: ['note', 'month'], tenancies: ['depositProvider'], policies: ['coverStartDate', 'coverEndDate'] };
@@ -33,19 +36,44 @@ function checkTypes(r, b) {
   const object = (o, k) => { if (o[k] == null) delete o[k]; else if (typeof o[k] !== 'object' || Array.isArray(o[k])) fail(400, `${k} must be an object`); return o[k]; };
   plain(b, TEXT[r] || []);
   const a = object(b, 'address'), d = object(b, 'detail'); if (a) plain(a, Object.keys(a));
-  if (d) for (const k of ['contactDetails', 'bankAccount', 'propertyService']) { const x = object(d, k); if (x && k === 'bankAccount') plain(x, ['accountName', 'accountNumber', 'accountSortCode']); }
+  if (d) for (const k of ['contactDetails', 'bankAccount', 'propertyService', 'section48Address']) { const x = object(d, k); if (x && k === 'bankAccount') plain(x, ['accountName', 'accountNumber', 'accountSortCode']); if (x && k === 'section48Address') plain(x, Object.keys(x)); }
+  if (d) plain(d, ['listingsUrl', 'soReference', 'propertyRegistrationNumber', 'furnishing', 'registrationId', 'rentSmartWalesLicenseNumber', 'dateOfBirth', 'companyJobTitle']);
   return b;
 }
 
+// What an edit changed, for the tenancy's activity log
+const STAGE = { 1: 'Draft', 2: 'Sign up', 3: 'Referencing', 4: 'Referencing', 5: 'Final signing', 7: 'All signed', 6: 'Complete' };
+function changes(a, b) {
+  const rent = t => (t.detail?.main?.monthlyRentalAmount?.amount ?? 0) / 100, people = t => (t.detail?.tenants || []).map(x => x.contactDetails?.fullname).join(', ');
+  return [a.tenancy.stage !== b.tenancy.stage && `Status changed from ${STAGE[a.tenancy.stage]} to ${STAGE[b.tenancy.stage]}`, rent(a) !== rent(b) && `Rent changed from £${rent(a)} to £${rent(b)} a month`, a.tenancy.startDate?.slice(0, 10) !== b.tenancy.startDate && `Start date changed to ${b.tenancy.startDate}`, people(a) !== people(b) && `Tenants are now ${people(b) || 'none'}`,
+    (a.tenancy.tenancyEndDate || '').slice(0, 10) !== (b.tenancy.tenancyEndDate || '') && `Tenancy end date ${b.tenancy.tenancyEndDate ? `set to ${b.tenancy.tenancyEndDate}` : 'removed'}`, (a.detail?.deposit?.amount || 0) !== (b.detail?.deposit?.amount || 0) && `Deposit changed to £${b.detail.deposit.amount}`].filter(Boolean);
+}
 function splitName(name) { const p = name.trim().split(/\s+/); return { forename: p[0], middlename: p.slice(1, -1).join(' '), surname: p.length > 1 ? p.at(-1) : '' }; }
 
+// The optional parts of Terms of Business: set-up fee, letting rights, dates, certificates, services and clauses
+function termsDetails(d) {
+  if (d == null) return {}; if (typeof d !== 'object' || Array.isArray(d)) fail(400, 'details must be an object');
+  const out = {}, words = (v, label) => { if (v != null && typeof v !== 'string' && typeof v !== 'number') fail(400, `${label} must be text`); const s = String(v ?? '').trim(); return s.length > 2000 ? fail(400, `${label} is too long`) : s; };
+  for (const [k, label] of [['fee', 'Management fee'], ['setup', 'Set-up fee']]) if (d[k]) {
+    oneOf(d[k].type, Object.keys(FEE_TYPES), label); if (!(+d[k].amount > 0) || (d[k].type === 'percent' && +d[k].amount > 100)) fail(400, `${label}: enter the amount`);
+    out[k] = { type: d[k].type, amount: +d[k].amount, ...(k === 'setup' && { frequency: d.setup.frequency || 'One-off' }) }; if (k === 'setup') oneOf(out.setup.frequency, FEE_FREQUENCY, 'Set-up fee frequency');
+  }
+  if (d.lettingRights) { oneOf(d.lettingRights, Object.keys(LETTING_RIGHTS), 'Sole or multi agency'); out.lettingRights = d.lettingRights; }
+  for (const [k, label] of [['initialRent', 'Initial rent'], ['deposit', 'Deposit']]) if (d[k] != null && d[k] !== '') out[k] = +d[k] >= 0 ? +d[k] : fail(400, `${label} must be a number`);
+  for (const [k, label] of [['vacantFrom', 'Empty from'], ['readyFrom', 'Ready from']]) if (d[k]) out[k] = validDate(d[k], label).slice(0, 10);
+  if (typeof d.rentProtection === 'boolean') out.rentProtection = d.rentProtection;
+  for (const k of Object.keys(CERTIFICATES)) if (d[k]) { oneOf(d[k], CERTIFICATE_BY, 'Who arranges the certificate'); out[k] = d[k]; }
+  for (const [k, label] of [['services', 'Service'], ['clauses', 'Clause']]) if (d[k] != null) { if (!Array.isArray(d[k]) || d[k].length > 50) fail(400, `${label}s must be a list`); out[k] = d[k].map(x => ({ title: words(x?.title, label), description: words(x?.description, label) })).filter(x => x.description); }
+  return out;
+}
 // Each builder: (body, previous record | null, ctx) -> full record. Hooks run in the same transaction.
 const RULES = {
   landlords: {
     build(b, prev) {
       const n = { companyName: null, phone: '', companyId: company().id, company: company(), amlCheck: null, aml: { amlCheck: null, supportsAml: true }, propertyIds: [], ...prev, ...b };
       need(n, { name: 'Name', email: 'Email' }); if (!isEmail(n.email)) fail(400, 'Email is not valid');
-      n.name = n.name.trim(); n.email = n.email.trim();
+      n.name = n.name.trim(); n.email = n.email.trim(); if (b.detail) { validDate(b.detail.dateOfBirth, 'Date of birth'); if (b.detail.dateOfBirth > today()) fail(400, 'Date of birth is not valid'); }
+      if ('aml' in b && prev) n.aml = prev.aml; // recorded with its history, see /aml
       n.address = { address1: '', address2: '', city: '', postcode: '', country: null, ...prev?.address, ...b.address };
       n.propertyIds = b.propertyIds ? idList(b.propertyIds, 'properties', 'Properties') : prev?.propertyIds || [];
       const old = prev?.detail || {};
@@ -74,6 +102,10 @@ const RULES = {
         landlordIds: b.landlordIds ? idList(b.landlordIds, 'landlords', 'Landlords') : prev?.landlordIds || [],
         tenancyIds: prev?.tenancyIds || [], currentTenancies: prev?.currentTenancies || [] }; // derived from tenancies
       oneOf(n.serviceLevel, SERVICE_LEVELS, 'Service level');
+      if (b.address?.country && !COUNTRIES.includes(b.address.country) && b.address.country !== prev?.address.country) fail(400, 'Choose the country'); const x = b.detail || {};
+      if (x.type != null && !PROPERTY_TYPES.includes(x.type?.type)) fail(400, 'Choose the property type'); if (x.listingsUrl && !/^https?:\/\/\S+$/.test(x.listingsUrl)) fail(400, 'The listing link must start with https://'); if (x.propertyRegistrationNumber && !/^P-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(x.propertyRegistrationNumber)) fail(400, 'Registration number: use the format P-XXXX-XXXX'); validDate(x.propertyRegistrationDate, 'Registration date');
+      if (x.soReference && x.soReference !== prev?.detail?.soReference && !goodReference(x.soReference)) fail(400, 'Payment reference: 6 to 18 letters, numbers, spaces or - . & /, and not all the same');
+      for (const [k, label] of [['bathrooms', 'Bathrooms'], ['internalArea', 'Floor area']]) if (x[k] != null && x[k] !== '' && !(+x[k] >= 0)) fail(400, `${label} must be a number`);
       n.detail = { files: [], bedrooms: -1, furnishing: null, isHmo: false, facilities: [], propertyRegistrationStatus: 'window_not_open', companyId: company().id, ...prev?.detail, ...b.detail, ...address,
         propertyService: { mpan: null, mprn: null, billResponsibility: 'tenant', ...prev?.detail?.propertyService, ...b.detail?.propertyService }, managementServiceLevel: n.serviceLevel, archived: n.archived };
       return n;
@@ -106,6 +138,7 @@ const RULES = {
     build: (b, prev, ctx) => buildTenancy(b, prev, property(b.propertyId ?? prev?.property.id), ctx.user),
     after(n, prev, ctx) {
       if (prev && prev.property.id !== n.property.id) linkTenancy(prev.property.id, n.id, false);
+      const what = !prev ? ['Added the tenancy'] : changes(prev, n); if (what.length) note(n.id, ctx.user, what.join('. '));
       const end = n.tenancy.tenancyEndDate || n.tenancy.endDate;
       linkTenancy(n.property.id, n.id, true, n.tenancy.stage === 6 && !(end && end.slice(0, 10) < today()));
       // executing the contract of a new tenancy adds the move in
@@ -182,9 +215,10 @@ const RULES = {
 
   claims: {
     build(b, prev) {
-      const n = { date: today(), status: 'Under review', rentSchedule: 'Not provided', amount: null, notes: '', ...prev, ...b };
+      const n = { date: today(), status: 'Review pending', rentSchedule: 'Missing', amount: null, notes: '', ...prev, ...b };
       const pol = (/^\d+$/.test(String(n.policyId ?? '')) && repo.get('policies', n.policyId)) || fail(400, 'Choose an existing policy');
-      validDate(n.date, 'Claim date'); oneOf(n.status, CLAIM_STATUS, 'Status');
+      validDate(n.date, 'Claim date'); if (n.status !== prev?.status) oneOf(n.status, CLAIM_STATUS, 'Status'); if (n.rentSchedule !== prev?.rentSchedule) oneOf(n.rentSchedule, SCHEDULE_STATUS, 'Rent schedule');
+      if (n.paidDate) validDate(n.paidDate, 'Most recent payment'); if (n.paid != null && n.paid !== '' && !(+n.paid >= 0)) fail(400, 'Payments must be a number'); n.paid = +n.paid || 0; n.paidDate ||= null;
       if (n.amount != null && n.amount !== '' && !(+n.amount >= 0)) fail(400, 'Amount must be a number');
       const a = pol.propertyAddress || pol.address || {};
       return { ...n, policyId: pol.id, propertyId: pol.propertyId || null, policyReference: pol.uniqueReferenceNumber, amount: n.amount === '' || n.amount == null ? null : +n.amount, address: [a.line1, a.line2, a.line3, a.postcode].filter(Boolean).join(', ') };
@@ -231,7 +265,8 @@ const RULES = {
       const n = { serviceLevel: 'LET', managementFee: '', feeFrequency: 'Monthly', text: '', ...prev, ...b };
       const l = (/^\d+$/.test(String(n.landlordId ?? '')) && repo.get('landlords', n.landlordId)) || fail(400, 'Choose an existing landlord'), p = property(n.propertyId);
       if (!p.landlordIds?.includes(l.id)) fail(400, `${l.name} is not a landlord of this property`);
-      need(n, { managementFee: 'Fee', text: 'Terms' }); oneOf(n.serviceLevel, SERVICE_LEVELS, 'Service level'); oneOf(n.feeFrequency, FEE_FREQUENCY, 'Fee frequency');
+      n.details = termsDetails(n.details); if (n.details.fee) n.managementFee = feeText(n.details.fee);
+      need(n, { managementFee: 'Fee', text: 'Terms' }); oneOf(n.serviceLevel, [...SERVICE_LEVELS, 'INTRODUCTION'], 'Service level'); oneOf(n.feeFrequency, FEE_FREQUENCY, 'Fee frequency');
       return { ...n, landlordId: l.id, propertyId: p.id, landlord: l.name, address: shortAddress(p), status: 'sent', version: (prev?.version || 0) + 1, signedAt: null, signedBy: null, createdAt: prev?.createdAt || new Date().toISOString(), createdBy: prev?.createdBy || ctx.user?.name || 'Agent' };
     },
   },
@@ -246,7 +281,6 @@ const RULES = {
     },
   },
 };
-export const CLAIM_STATUS = ['Rent schedule needed', 'Under review', 'In mediation', 'In progress', 'Closed'];
 
 function patchList(r, id, key, value, add) {
   const row = repo.get(r, id); if (!row) return;
@@ -258,8 +292,8 @@ const linkProperty = (landlordId, propertyId, add) => patchList('landlords', lan
 function linkTenancy(propertyId, tenancyId, add, current = false) { patchList('properties', propertyId, 'tenancyIds', tenancyId, add); patchList('properties', propertyId, 'currentTenancies', tenancyId, add && current); }
 
 const check = r => { if (!RESOURCES.includes(r)) fail(404, 'unknown resource ' + r); return r; };
-const checkId = id => { if (!/^\d{1,15}$/.test(String(id))) fail(400, 'id must be a whole number'); return +id; };
-const checkBody = b => { if (!b || typeof b !== 'object' || Array.isArray(b) || !Object.keys(b).length) fail(400, 'a JSON object with at least one field is required'); return b; };
+export const checkId = id => { if (!/^\d{1,15}$/.test(String(id))) fail(400, 'id must be a whole number'); return +id; };
+export const checkBody = b => { if (!b || typeof b !== 'object' || Array.isArray(b) || !Object.keys(b).length) fail(400, 'a JSON object with at least one field is required'); return b; };
 
 export function create(r, body, ctx = {}) {
   check(r); const { id: wanted, ...b } = checkBody(body);
@@ -357,7 +391,7 @@ export const tx = fn => (req, res) => {
 
 // Facts that depend on today's date are worked out when a record is read
 const SHOW = { properties: withOccupancy, policies: withPolicyStatus };
-const VIEWS = { tenancies: { open: () => t => t.tenancy.stage !== 6, current: () => { const ids = currentTenancyIds(); return t => ids.has(t.id); }, ending: () => isEndingSoon } }; // ?view=
+export const VIEWS = { tenancies: { open: () => t => t.tenancy.stage !== 6, current: () => { const ids = currentTenancyIds(); return t => ids.has(t.id); }, ending: () => isEndingSoon } }; // ?view=
 export const inUse = () => { const archived = new Set(repo.all('properties').filter(p => p.archived).map(p => p.id)); return x => !archived.has(x.propertyId); };
 const ALWAYS = { certificates: inUse };
 
@@ -368,6 +402,12 @@ export function crudRoutes(app) {
   app.get('/api/options/agents', (req, res) => res.json({ me: agentOf(req.user)?.id ?? null, agents: repo.all('agents').filter(a => a.email).map(a => ({ id: a.id, label: a.fullname.replace(/\s+/g, ' ') })) }));
   app.get('/api/options/policies', (req, res) => res.json(repo.all('policies').map(x => ({ id: x.id, label: `${x.uniqueReferenceNumber} · ${Object.values(x.propertyAddress || x.address || {}).filter(Boolean).join(', ')}` }))));
 
+  // Money laundering checks are done elsewhere; this records the result, with its history
+  app.post('/api/landlords/:id/aml', tx((req, ctx) => {
+    const l = repo.get('landlords', checkId(req.params.id)) || fail(404, 'not found'), b = checkBody(req.body), date = validDate(b.date, 'Date')?.slice(0, 10) || today(), text = typeof b.note === 'string' ? b.note.trim().slice(0, 1000) : ''; oneOf(b.status, Object.keys(AML_STATUS), 'AML status');
+    const entry = { status: b.status, date, note: text, by: ctx.user?.name || 'Agent', at: new Date().toISOString() };
+    return repo.update('landlords', l.id, { aml: { ...l.aml, supportsAml: true, amlCheck: { ...l.aml?.amlCheck, status: b.status, completedAt: b.status === 'satisfactory' ? date : null } }, detail: { ...l.detail, amlHistory: [...(l.detail?.amlHistory || []), entry] } });
+  }));
   app.post('/api/properties/:id/documents', tx(req => addDocument(req.params.id, req.body)));
   app.put('/api/properties/:id/documents/:fileId', tx(req => editDocument(req.params.id, req.params.fileId, checkBody(req.body))));
   app.delete('/api/properties/:id/documents/:fileId', tx(req => removeDocument(req.params.id, req.params.fileId)));
@@ -378,8 +418,9 @@ export function crudRoutes(app) {
   });
 
   app.get('/api/:resource', (req, res) => {
-    const { q, limit, offset, sort, view, ...where } = req.query, r = check(req.params.resource), show = SHOW[r] || (x => x);
-    const list = repo.list(r, { q, limit, offset, sort, where, filter: view ? (VIEWS[r]?.[view] || fail(400, 'unknown view'))() : ALWAYS[r]?.() });
+    const { q, limit, offset, sort, view, ...rest } = req.query, r = check(req.params.resource), show = SHOW[r] || (x => x), split = own => Object.fromEntries(Object.entries(rest).filter(([k]) => k.startsWith('f_') === own)), where = split(false);
+    const chosen = filterOf(r, Object.fromEntries(Object.entries(split(true)).map(([k, v]) => [k.slice(2), v]))), base = view ? (VIEWS[r]?.[view] || fail(400, 'unknown view'))() : ALWAYS[r]?.();
+    const list = repo.list(r, { q, limit, offset, sort, where, filter: base && chosen ? x => base(x) && chosen(x) : base || chosen });
     res.json({ ...list, results: list.results.map(show) });
   });
   app.get('/api/:resource/:id', (req, res) => { const r = check(req.params.resource), row = repo.get(r, checkId(req.params.id)) || fail(404, 'not found'); res.json(SHOW[r]?.(row) ?? row); });

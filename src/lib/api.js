@@ -1,3 +1,4 @@
+import { TYPES } from './tenancy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const COMPANY = 'main';
@@ -33,7 +34,7 @@ export function useApi(path, params) {
 export const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB') : '-');
 export const addr = a => (a ? [a.address1 ?? a.line1, a.address2 ?? a.line2, a.city ?? a.line3, a.postcode].filter(Boolean).join(', ') : '');
 export const shortAddr = a => (a ? `${a.address1 ?? a.line1}, ${a.postcode}` : '');
-export const TENANCY_TYPES = { AST: 'AST', ASSURED: 'Assured Tenancy' };
+export const TENANCY_TYPES = TYPES;
 export const STAGES = { 1: 'Draft', 2: 'Sign up', 3: 'Referencing', 4: 'Referencing', 5: 'Final signing', 6: 'Complete', 7: 'Final signing' };
 export const UTILITY_STATUS = {
   succeeded: ['Completed', 'green'], failed: ['Failed', 'red'], 'supplier-identified': ['Supplier identified', 'blue'],
@@ -41,7 +42,7 @@ export const UTILITY_STATUS = {
 };
 
 export const money = (m, pence = true) => m == null ? '-' : '£' + ((typeof m === 'object' ? m.amount : m) / (pence ? 100 : 1)).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const SERVICE_LEVEL = { MANAGED_AND_RENT_COLLECTION: 'Fully managed', LET: 'Let only', RENT_COLLECTION: 'Rent collection', 'managed-and-rent-collection': 'Fully managed', let: 'Let only', 'let-only': 'Let only', 'rent-collection': 'Rent collection' };
+export const SERVICE_LEVEL = { MANAGED_AND_RENT_COLLECTION: 'Fully managed', LET: 'Let only', RENT_COLLECTION: 'Rent collection', 'managed-and-rent-collection': 'Fully managed', let: 'Let only', 'let-only': 'Let only', 'rent-collection': 'Rent collection', INTRODUCTION: 'Introductory only' };
 export const CERT_TYPES = { 'eicr-certificate': 'EICR', 'epc-certificate': 'EPC', 'gas-certificate': 'Gas safety' };
 export const isoDay = (plus = 0) => new Date(Date.now() + plus * 864e5).toISOString().slice(0, 10);
 export const certStatus = d => {

@@ -14,7 +14,7 @@ export function References() {
   if (error) return <NotFound />; if (!me || !o || !v) return null;
   const home = `/tenant/${me.tenant.id}/tenancy-home/overview`, files = x.files || [], call = (path, method, body) => api(`/tenant/references${path}?t=${me.tenant.id}`, { method, body });
   const run = async fn => { setBusy(true); setErr(''); try { await fn(); reload(); } catch (e) { setErr(e.message); } setBusy(false); };
-  if (x.submittedAt) return <Page title="Your references"><Card className="narrow"><p><FaCheckCircle color="#5cb85c" /> {x.passedAt ? 'Your agent has accepted your references.' : `You sent your reference form on ${fmtDate(x.submittedAt)}. Your agent is checking it.`}</p><Link to={home}><Button>Go to my homepage</Button></Link></Card></Page>;
+  if (x.submittedAt) return <Page title="Your references"><Card className="narrow"><p><FaCheckCircle color="#5cb85c" /> {x.passedAt ? 'Your agent has accepted your references.' : x.rejectedAt ? 'Your agent has not accepted your references. Please contact them to talk about it.' : `You sent your reference form on ${fmtDate(x.submittedAt)}. Your agent is checking it.`}</p><Link to={home}><Button>Go to my homepage</Button></Link></Card></Page>;
   if (me.next?.key !== 'references') return <Page title="Your references"><Card className="narrow"><p>There is no reference form to fill in at the moment.</p><Link to={home}><Button>Go to my homepage</Button></Link></Card></Page>;
   const set = k => e => { const y = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setV(c => ({ ...c, [k]: y })); };
   const inp = (k, label, p = {}) => <label>{label}<input className="input" required value={v[k] ?? ''} onChange={set(k)} {...p} /></label>;
@@ -28,13 +28,18 @@ export function References() {
           <div className="form-grid">
             <h3>About you</h3>
             {inp('dateOfBirth', 'Date of birth', { type: 'date' })}
+            {inp('nationality', 'Nationality')}{inp('nationalInsurance', 'National Insurance number (optional)', { required: false })}
             {inp('shareCode', 'Right to rent share code (if you are not a British or Irish citizen)', { required: false })}
-            {inp('currentAddress', 'Current address')}{sel('housing', 'How do you live now?', o.housing)}
+            {inp('currentAddress', 'Current address')}{inp('movedIn', 'Living there since', { type: 'date' })}{sel('housing', 'How do you live now?', o.housing)}
             {v.housing === 'Renting' && <>{inp('landlordName', "Current landlord or agent's name")}{inp('landlordContact', 'Their email or phone number')}</>}
+            <label className="wide">Previous addresses in the last 3 years, with dates (optional)<textarea className="input" rows={2} value={v.previousAddresses || ''} onChange={set('previousAddresses')} /></label>
+            <h3>Emergency contact</h3>
+            {inp('emergencyName', 'Name (optional)', { required: false })}{inp('emergencyRelationship', 'Relationship (optional)', { required: false })}{inp('emergencyPhone', 'Phone (optional)', { required: false })}
             <h3>Work and income</h3>
             {sel('employment', 'Your work situation', o.employment)}{inp('yearlyIncome', 'Yearly income before tax (£)', { type: 'number', min: 0 })}
-            {v.employment === 'Employed' && <>{inp('employerName', 'Employer')}{inp('employerContact', "Employer's email or phone number, for a reference")}</>}
-            <label className="check wide"><input type="checkbox" checked={!!v.adverseCredit} onChange={set('adverseCredit')} /> I have had a county court judgment, bankruptcy or debt arrangement in the last 6 years</label>
+            {v.employment === 'Employed' && <>{inp('position', 'Job title')}{sel('contractType', 'Contract', ['Permanent', 'Fixed term', 'Zero hours', 'Other'])}{inp('employedSince', 'Working there since', { type: 'date' })}{inp('employerName', 'Employer')}{inp('employerContact', "Employer's email or phone number, for a reference")}</>}
+            {inp('savings', 'Savings (£, optional)', { type: 'number', min: 0, required: false })}
+            <label className="check wide"><input type="checkbox" checked={!!v.adverseCredit} onChange={set('adverseCredit')} /> I have had a county court judgment, bankruptcy or debt arrangement in the last 6 years</label>{v.adverseCredit && <label className="wide">What happened, and when?<input className="input" required value={v.adverseCreditDetails || ''} onChange={set('adverseCreditDetails')} /></label>}
             <label className="wide">Anything else your agent should know (optional)<textarea className="input" rows={3} value={v.notes || ''} onChange={set('notes')} /></label>
             <h3>Documents</h3>
             <div className="wide">

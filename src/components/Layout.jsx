@@ -4,6 +4,7 @@ import { FaChevronDown, FaChevronUp } from 'react-icons/fa';
 import { FaHome, FaUsers, FaKey, FaHouseUser, FaIdCard, FaFire, FaUserCheck, FaShieldAlt, FaFileSignature, FaPoundSign, FaUserCog, FaStore, FaSearch, FaUsersCog } from 'react-icons/fa';
 import { base } from '../lib/api';
 import { useSession } from '../auth/session';
+import { Ask } from './Ask';
 import { AgencyLogo, useDrawer, MenuButton, NavBackdrop } from './ui';
 
 const NAV = [
@@ -70,6 +71,7 @@ export default function Layout({ children }) {
         </header>
         <main>{children ?? <Outlet />}</main>
       </div>
+      <Ask />
     </div>
   );
 }

@@ -5,7 +5,8 @@
 import { Router } from 'express';
 import { repo } from '../db.js';
 import { sendFile, tx } from '../crud.js';
-import { agreementOf, canSignNow, moveInPayment, moveOn, nextStep, paymentDue, tenantSteps } from '../lifecycle.js';
+import { sharesOf } from '../tenancy-people.js';
+import { agreementOf, canSignNow, guideWaits, moveInPayment, moveOn, nextStep, paymentDue, tenantSteps } from '../lifecycle.js';
 import { documentsOf, GOV_GUIDE } from '../documents.js';
 import { FILE_TYPES, HOUSING, tenantReferences } from '../references.js';
 import { EMPLOYMENT } from '../apply.js';
@@ -105,7 +106,7 @@ function fromRecords(tenancy, tid) {
     tenancy: { id: tenancy.id, stage: tenancy.tenancy.stage, address: address(m.address || tenancy.property?.address), tenancyType: m.tenancyType, monthlyRent: pounds(m.monthlyRentalAmount), coTenants: d.tenants.filter(t => t.id !== tid).map(t => t.contactDetails?.fullname).filter(Boolean) },
     summary: { tenancyId: tenancy.id, stage: tenancy.tenancy.stage, startDate: tenancy.tenancy.startDate, endDate: tenancy.tenancy.tenancyEndDate ?? tenancy.tenancy.endDate },
     documents: [...documentsOf(tenancy).map(f => ({ id: f.fileId, type: f.type, kind: f.name, name: f.fileName, url: `/api/tenant/files/${f.fileId}?t=${tid}` })), ...((d.files || []).some(f => f.type === 'guide') ? [] : [{ id: 'gov', type: 'link', kind: 'Tenancy Guide', ...GOV_GUIDE }])], steps: tenantSteps(tenancy),
-    next: nextStep(tenancy, raw), canSign: canSignNow(tenancy) && !raw.allSigned, waitingForAgreement: tenancy.tenancy.stage === 5 && !agreementOf(tenancy),
+    next: nextStep(tenancy, raw), guideToSign: guideWaits(tenancy, raw) ? tenancy.detail.guideRevision.fileId : null, rentShare: sharesOf(tenancy)[tid], canSign: canSignNow(tenancy) && !raw.allSigned, waitingForAgreement: tenancy.tenancy.stage === 5 && !agreementOf(tenancy),
     moveInMonies: ownDue ? { shouldPay: true, amountOutstanding: pay.total, parts: pay, openBankingDetails: { accountName: bank?.accountName || null, accountNumber: bank?.accountNumber, sortCode: bank?.accountSortCode, paymentReference: m.standingOrderReference } } : { shouldPay: due, amountOutstanding: due ? raw.moveInMonies.amountOutstanding : 0, openBankingDetails: { accountName: null, paymentReference: raw.payment?.moveinMoniesReference } },
     agent: { companyName: company.name, contactDetails: { fullname: consultant?.fullname } },
     deposit: d.deposit && { type: d.deposit.type, amount: d.deposit.amount, provider: d.deposit.provider, holder: d.deposit.holder },
@@ -134,7 +135,7 @@ function me(req) {
   for (const [k, v] of Object.entries(s.application || {})) out.status[k] = { ...out.status[k], completed: true, latestDetails: { ...out.status[k]?.latestDetails, ...v } };
   const list = rows.map(x => listItem(x, req.user.tenantIds));
   if (isCaptured && !row) list.unshift(...(ep('POST /api/v2/bridge/get_all_user_tenancys')?.data || []).map(x => ({ id: +x.id, tenant_id: +x.tenant_id, stage: +x.stage, address1: x.address1, address2: x.address2, address3: x.address3, postcode: x.postcode, start_date: x.start_date, end_date: x.end_date })));
-  const { guarantor: g = null, deleteRequestedAt = null, application = {}, references = {} } = s;
+  const { guarantor: g = null, deleteRequestedAt = null, application = {}, references: r0 = {} } = s, references = Object.fromEntries(['files', 'answers', 'submittedAt', 'note', 'passedAt', 'rejectedAt'].filter(k => r0[k]).map(k => [k, r0[k]])); // the agent's checks and what referees wrote stay with the agent
   const actions = [...out.actions];
   if (out.next) actions.push(out.next);
   else if (isCaptured && out.steps.some(k => !out.status[k]?.completed)) actions.push({ title: 'Complete your tenancy application', to: `/tenant-application-preview/${req.tid}` });
@@ -178,6 +179,14 @@ r.post('/sign', tx(req => {
   repo.update('tenancies', t.id, { detail: { ...t.detail, tenants: t.detail.tenants.map(x => (x.id === own.id ? { ...x, allSigned: true, signedAt: new Date().toISOString(), signedName: name } : x)) } });
   moveOn(t.id); if (repo.get('tenancies', t.id).tenancy.stage === 7) notifyAgency('Everyone has signed', `All parties have signed the agreement for ${place(t)}. You can now execute the tenancy.`, tenancyPage(t.id));
   return me(req);
+}));
+
+// A guide that was changed after the application
+r.post('/guide', tx(req => {
+  const t = records(req).find(x => ownRow(x, [req.tid])) || fail(404, 'tenancy not found'), own = ownRow(t, [req.tid]); if (!guideWaits(t, own)) fail(409, 'There is no new guide to sign');
+  if (+req.body?.fileId !== t.detail.guideRevision.fileId) fail(409, 'Your agent has changed the guide. Reload the page to read it again');
+  const norm = s => text(s, 'Name', { max: 200 }).replace(/\s+/g, ' ').toLowerCase(), name = own.contactDetails?.fullname || req.user.name; if (norm(req.body?.name) !== norm(name)) fail(400, 'Type your full name exactly as shown');
+  setState(req.tid, { guideSigned: { fileId: t.detail.guideRevision.fileId, at: new Date().toISOString(), name } }); return me(req);
 }));
 
 r.put('/application/:step', tx(req => {

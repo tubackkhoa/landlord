@@ -3,9 +3,9 @@ const ROOT = path.join(import.meta.dirname, '..');
 const freePort = () => new Promise(r => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 
 // Two agencies: alpha (ann@alpha.co / alpha-password) and beta (bob@beta.co / beta-password)
-export async function startServer() {
+export async function startServer(extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'platform-')), port = await freePort();
-  const env = { PATH: process.env.PATH, DATA_DIR: dir, PORT: port, HOST: '127.0.0.1', PLATFORM_DOMAIN: 'test.local', OAUTH_ORIGIN: 'http://signin.test.local', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', PLATFORM_ADMIN_USERNAME: 'boss', PLATFORM_ADMIN_PASSWORD_HASH: await hashPassword('boss-password') };
+  const env = { PATH: process.env.PATH, DATA_DIR: dir, PORT: port, HOST: '127.0.0.1', PLATFORM_DOMAIN: 'test.local', OAUTH_ORIGIN: 'http://signin.test.local', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', ...extra, PLATFORM_ADMIN_USERNAME: 'boss', PLATFORM_ADMIN_PASSWORD_HASH: await hashPassword('boss-password') };
   const setup = `const { createAgency } = await import('./server/agencies.js');
     await createAgency({ subdomain: 'alpha', name: 'Alpha Homes', email: 'hi@alpha.co', admin: { name: 'Ann Alpha', email: 'ann@alpha.co', password: 'alpha-password' } });
     await createAgency({ subdomain: 'beta', name: 'Beta Lets', email: 'hi@beta.co', admin: { name: 'Bob Beta', email: 'bob@beta.co', password: 'beta-password' } });`;

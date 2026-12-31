@@ -9,13 +9,20 @@ import { branding, sendLogo } from './branding.js';
 import { adminRoutes } from './admin.js';
 import { authMiddleware, authRoutes, requireRole } from './auth.js';
 import { applicationRoutes, publicForm } from './apply.js';
-import { crudRoutes, CLAIM_STATUS, inUse, isEmail, tx } from './crud.js';
+import { crudRoutes, inUse, isEmail, tx } from './crud.js';
+import { claimGroup, needsSchedule } from '../src/lib/tenancy.js';
 import { coverage, insuranceOf, isActivePolicy, isEndingSoon, withOccupancy, withPolicyStatus } from './lifecycle.js';
 import { log } from './audit.js';
 import { productRoutes } from './products.js';
 import { documentRoutes } from './documents.js';
 import { landlordsToSign, moveInPayment, paymentDue } from './lifecycle.js';
 import { rentRoutes } from './rent.js';
+import { letterRoutes, letterState } from './letters.js';
+import { offerRoutes, offerStep } from './offers.js';
+import { peopleRoutes, sharesOf } from './tenancy-people.js';
+import { refereeForm, referenceRoutes } from './references.js';
+import { referenceAppRoutes } from './reference-apps.js';
+import { askRoutes } from './ask.js';
 import { portalOf, tenancyActions, tenantRequests } from './tenancy-actions.js';
 import { accessRoutes } from './access.js';
 import { mailRoutes } from './mail.js';
@@ -52,6 +59,7 @@ app.use((req, res, next) => (req.role ? uploadBody : smallBody)(req, res, next))
 app.use(asAgency); // again, because reading the body can lose it
 authRoutes(app);
 publicForm(app);
+refereeForm(app);
 app.use('/api/tenant', requireRole('tenant'), tenantRoutes);
 app.use('/api/landlord', requireRole('landlord'), landlordRoutes);
 // everything below is the agent (company) API: other account types get 403
@@ -126,13 +134,14 @@ app.get('/api/tenancies/:id/full', (req, res) => {
   if (!t) return res.status(404).json({ error: 'not found' });
   const prop = repo.get('properties', t.property.id);
   const covered = repo.all('policies').some(x => isActivePolicy(x) && (x.tenancyId ? +x.tenancyId === t.id : x.propertyId === t.property.id));
-  res.json({ ...t, covered, portal: portalOf(t), moveInPayment: moveInPayment(t), landlordsToSign: landlordsToSign(t).map(l => l.id), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
+  if (t.detail?.main?.addedBy && t.detail.progress && t.tenancy.type !== 'EXTERNAL') t.detail.progress = { ...t.detail.progress, landlordOffer: offerStep(t) };
+  res.json({ ...t, covered, letter: letterState(t), rentShares: sharesOf(t), portal: portalOf(t), moveInPayment: moveInPayment(t), landlordsToSign: landlordsToSign(t).map(l => l.id), propertyFull: prop, landlords: repo.getMany('landlords', prop?.landlordIds), moves: repo.all('moves').filter(m => +m.tenancyId === t.id) });
 });
 
 app.get('/api/rent-protection/summary', (req, res) => {
   res.json({ coverage: coverage(),
     statuses: repo.all('policies').map(withPolicyStatus).reduce((a, x) => ({ ...a, [x.policyStatus]: (a[x.policyStatus] || 0) + 1 }), {}),
-    claims: repo.count('claims'), claimStatuses: Object.fromEntries(CLAIM_STATUS.map(k => [k, repo.all('claims').filter(c => c.status === k).length])) });
+    claims: repo.count('claims'), openClaims: Object.fromEntries([['schedule', needsSchedule], ...['review', 'mediation', 'progress'].map(k => [k, c => claimGroup(c) === k])].map(([k, is]) => [k, repo.all('claims').filter(is).length])) });
 });
 function certStats() {
   const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), now = day(0), in30 = day(30), all = repo.all('certificates').filter(inUse()); // valid until the end of the last day
@@ -145,13 +154,19 @@ productRoutes(app);
 rentRoutes(app);
 documentRoutes(app);
 tenancyActions(app);
+letterRoutes(app);
+offerRoutes(app);
+peopleRoutes(app);
+referenceRoutes(app);
+referenceAppRoutes(app);
+askRoutes(app);
 applicationRoutes(app);
 const sendCsv = (res, name, rows) => {
   const cell = v => { v = String(v ?? ''); if (/^[=+@\-]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; }; // ' stops spreadsheets running text as a formula
   res.setHeader('content-type', 'text/csv; charset=utf-8'); res.setHeader('content-disposition', `attachment; filename=${name}`); res.send(rows.map(r => r.map(cell).join(',')).join('\n'));
 };
-app.get('/api/export/claims.csv', (req, res) => sendCsv(res, 'claims.csv', [['claim_id', 'policy', 'property', 'claim_date', 'status', 'rent_schedule', 'amount', 'notes'],
-  ...repo.all('claims').map(c => [c.id, c.policyReference, c.address, c.date, c.status, c.rentSchedule, c.amount, c.notes])]));
+app.get('/api/export/claims.csv', (req, res) => sendCsv(res, 'claims.csv', [['claim_id', 'policy', 'property', 'claim_date', 'status', 'rent_schedule', 'amount', 'paid_to_date', 'last_payment', 'notes'],
+  ...repo.all('claims').map(c => [c.id, c.policyReference, c.address, c.date, c.status, c.rentSchedule, c.amount, c.paid || 0, c.paidDate || '', c.notes])]));
 // CSV export of tenancy + property data (Manage branch > Export data)
 app.get('/api/export/tenancies.csv', (req, res) => {
   const rows = repo.all('tenancies').map(t => [t.id, t.tenancy.type, t.tenancy.startDate, t.tenancy.tenancyEndDate || t.tenancy.endDate || '', t.tenancy.stage, Object.values(t.property.address).filter(Boolean).join(' '),
