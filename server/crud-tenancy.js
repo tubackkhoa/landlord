@@ -9,7 +9,7 @@ import { fail, isEmail, lineAddr, validDate } from './crud.js';
 import { DEPOSIT_SCHEMES, FREQUENCY, goodReference, monthlyRent, RENT_DAYS, TYPES } from '../src/lib/tenancy.js';
 
 const FIELDS = ['propertyId', 'type', 'startDate', 'endDate', 'tenancyEndDate', 'stage', 'monthlyRent', 'deposit', 'holdingDeposit', 'depositProvider', 'depositRegisteredDate', 'isRenewal', 'tenants',
-  'rentAmount', 'rentFrequency', 'rentDay', 'standingOrderReference', 'firstPayment', 'depositType', 'depositHolder', 'countersigner', 'billsManaged', 'billsNote', 'petsAllowed', 'clauses', 'specialConditions', 'occupiers'];
+  'rentAmount', 'rentFrequency', 'rentDay', 'standingOrderReference', 'firstPayment', 'firstPaymentDate', 'holdingDepositDeadline', 'depositType', 'depositHolder', 'countersigner', 'billsManaged', 'billsNote', 'petsAllowed', 'clauses', 'specialConditions', 'occupiers'];
 const LEVEL = { MANAGED_AND_RENT_COLLECTION: 'managed-and-rent-collection', LET: 'let-only', RENT_COLLECTION: 'rent-collection' };
 const TENANT_STAGE = { 1: 1, 2: 2, 3: 4, 4: 4, 5: 5, 7: 7, 6: 7 };
 const ORDER = [1, 2, 3, 4, 5, 7, 6]; // draft, sign up, referencing x2, final signing, ready to execute, complete
@@ -71,6 +71,7 @@ function termsOf(b, pm) {
   if (day && !RENT_DAYS.includes(day)) fail(400, 'Choose the day rent is paid');
   if ('standingOrderReference' in b) { const r = words(b.standingOrderReference, 'Payment reference', 18); if (r && !goodReference(r)) fail(400, "Payment reference: 6 to 18 letters, numbers, spaces or - . & /, and not all the same"); if (r) main.standingOrderReference = r; }
   if ('firstPayment' in b) t.firstPayment = b.firstPayment === '' || b.firstPayment == null ? null : num(b.firstPayment, 'First payment');
+  for (const [k, label] of [['firstPaymentDate', 'First rent payment on'], ['holdingDepositDeadline', 'Holding deposit deadline']]) if (k in b) t[k] = validDate(b[k], label)?.slice(0, 10) || null;
   if ('countersigner' in b) t.countersigner = ['agent', 'landlord'].includes(b.countersigner) ? b.countersigner : fail(400, 'Choose who signs for the landlord');
   if ('billsManaged' in b) t.billsManaged = b.billsManaged === true; if ('billsNote' in b) t.billsNote = words(b.billsNote, 'Bills', 1000);
   if ('petsAllowed' in b) main.petsAllowed = b.petsAllowed === true;

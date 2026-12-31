@@ -16,6 +16,7 @@ The tenancy starts on {{start_date}}. It is an assured periodic tenancy: it has 
 The rent is {{rent}}, paid {{rent_frequency}}.
 Rent is due on: {{rent_day}}
 The first payment covers a shorter period and is {{first_payment}}.
+The first payment is due on: {{first_payment_date}}
 Pay to: {{bank_details}}
 Payment reference: {{payment_reference}}
 The landlord can only raise the rent with the notice in section 13 of the Housing Act 1988 (Form 4A), no more than once a year and with at least 2 months' notice. The tenant can ask the First-tier Tribunal to decide if the new rent is higher than the market rent.

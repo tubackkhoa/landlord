@@ -11,6 +11,7 @@ import { documentsOf, GOV_GUIDE } from '../documents.js';
 import { FILE_TYPES, HOUSING, tenantReferences } from '../references.js';
 import { EMPLOYMENT } from '../apply.js';
 import { notifyAgency, tenancyPage } from '../notify.js';
+import { BILLS_HELP, hasFloors, HOME_TYPES, MOVE_IN_TASKS } from '../../shared/application.js';
 
 const r = Router();
 const captured = () => repo.kvGet('tenant') || {};
@@ -46,6 +47,8 @@ const phone = (v, required = true) => {
 };
 const oneOf = (v, list, label) => (v == null || v === '' ? null : list.includes(v) ? v : fail(400, `${label} is not valid`));
 const bool = (v, label) => (v == null ? false : typeof v === 'boolean' ? v : fail(400, `${label} must be true or false`));
+const yesNo = (v, question) => (typeof v === 'boolean' ? v : fail(400, `Answer the question: ${question}`));
+const count = (v, label, min, max) => { const n = v == null || v === '' ? NaN : Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : fail(400, `${label} must be a number from ${min} to ${max}`); };
 const TITLES = ['Mr', 'Mrs', 'Ms', 'Miss', 'Mx', 'Dr'];
 const marketing = b => ({ email: bool(b.email, 'email'), sms: bool(b.sms, 'sms'), phone: bool(b.phone, 'phone') });
 const guarantor = (b, req) => {
@@ -56,17 +59,21 @@ const guarantor = (b, req) => {
 };
 // Only these fields are stored per application step; anything else in the request is dropped
 const STEPS = {
-  yourDetails: b => ({ title: oneOf(b.title, TITLES, 'Title'), firstName: text(b.firstName, 'First name'), lastName: text(b.lastName, 'Last name'), phoneNumber: phone(b.phoneNumber) }),
-  tenancyDocuments: b => (b.reviewed === true ? { reviewed: true } : fail(400, 'Please confirm you have reviewed the contract')),
+  yourDetails: b => (b.confirmed !== true ? fail(400, 'Please confirm that your details are correct') : b.electronicDocuments !== true ? fail(400, 'Please agree to receive your documents electronically') : { confirmed: true, electronicDocuments: true, title: oneOf(b.title, TITLES, 'Title'), firstName: text(b.firstName, 'First name'), lastName: text(b.lastName, 'Last name'), phoneNumber: phone(b.phoneNumber) }),
+  tenancyDocuments: b => (b.reviewed === true ? { reviewed: true } : fail(400, 'Please confirm you have read the terms')),
   tenancyGuide: b => ({ signature: text(b.signature, 'Signature', { max: 120 }) }),
   metadata: b => {
-    const n = b.bedrooms == null || b.bedrooms === '' ? null : Number(b.bedrooms);
-    if (n != null && (!Number.isInteger(n) || n < 0 || n > 20)) fail(400, 'Bedrooms must be a number from 0 to 20');
-    return { isStudent: bool(b.isStudent, 'isStudent'), firstTimeRenting: bool(b.firstTimeRenting, 'firstTimeRenting'), utilitiesHelp: bool(b.utilitiesHelp, 'utilitiesHelp'), propertyType: oneOf(b.propertyType, ['Flat', 'House', 'Studio', 'Room'], 'Property type'), bedrooms: n };
+    const isStudent = yesNo(b.isStudent, 'are you a full-time student?'), firstTimeRenting = yesNo(b.firstTimeRenting, 'is this your first time renting?');
+    const propertyType = oneOf(b.propertyType, HOME_TYPES, 'Property type') || fail(400, 'Choose the property type'), bedrooms = count(b.bedrooms, 'Bedrooms', 0, 20), occupants = count(b.occupants, 'The number of people', 1, 50), households = count(b.households, 'The number of households', 1, occupants);
+    return { isStudent, firstTimeRenting, propertyType, ...(hasFloors(propertyType) && { aboveGroundFloor: yesNo(b.aboveGroundFloor, 'is it above the ground floor?') }), bedrooms, occupants, households, utilitiesHelp: oneOf(b.utilitiesHelp, Object.keys(BILLS_HELP), 'Help with bills') || fail(400, 'Say whether you would like help with the bills') };
   },
   marketingPreferences: b => marketing(obj(b.marketing ?? b)),
 };
 const stepOf = req => (Object.hasOwn(STEPS, req.params.step) ? req.params.step : fail(404, 'unknown application step'));
+
+// Someone can only confirm or sign what they opened here. state.opened = the ids of those files
+const newestOf = (t, type) => documentsOf(t).findLast(f => f.type === type);
+const mustHaveOpened = (req, t, ...types) => { const seen = stateOf(req.tid).opened || []; for (const f of types.map(k => t && newestOf(t, k)).filter(Boolean)) if (!seen.includes(f.fileId)) fail(409, `Open the document first: ${f.fileName}`); };
 
 const place = t => [t.property.address.address1, t.property.address.postcode].filter(Boolean).join(', ');
 // ---------- the tenant's own records ----------
@@ -135,14 +142,14 @@ function me(req) {
   for (const [k, v] of Object.entries(s.application || {})) out.status[k] = { ...out.status[k], completed: true, latestDetails: { ...out.status[k]?.latestDetails, ...v } };
   const list = rows.map(x => listItem(x, req.user.tenantIds));
   if (isCaptured && !row) list.unshift(...(ep('POST /api/v2/bridge/get_all_user_tenancys')?.data || []).map(x => ({ id: +x.id, tenant_id: +x.tenant_id, stage: +x.stage, address1: x.address1, address2: x.address2, address3: x.address3, postcode: x.postcode, start_date: x.start_date, end_date: x.end_date })));
-  const { guarantor: g = null, deleteRequestedAt = null, application = {}, references: r0 = {} } = s, references = Object.fromEntries(['files', 'answers', 'submittedAt', 'note', 'passedAt', 'rejectedAt'].filter(k => r0[k]).map(k => [k, r0[k]])); // the agent's checks and what referees wrote stay with the agent
+  const { guarantor: g = null, deleteRequestedAt = null, application = {}, references: r0 = {}, opened = [], moveInTasks = [] } = s, references = Object.fromEntries(['files', 'answers', 'submittedAt', 'note', 'passedAt', 'rejectedAt'].filter(k => r0[k]).map(k => [k, r0[k]])); // the agent's checks and what referees wrote stay with the agent
   const actions = [...out.actions];
   if (out.next) actions.push(out.next);
   else if (isCaptured && out.steps.some(k => !out.status[k]?.completed)) actions.push({ title: 'Complete your tenancy application', to: `/tenant-application-preview/${req.tid}` });
   if (out.moveInMonies?.shouldPay && out.next?.key !== 'pay') actions.push({ title: 'Pay your move in monies', to: `/tenant_contract_signed/${req.tid}` });
   if (!phoneNow) actions.push({ title: 'Add your phone number', to: '/settings' });
   if (out.tenant.needsGuarantor && !out.tenant.guarantorName && !g) actions.push({ title: 'Provide a guarantor', to: `/provide-guarantor/${req.tid}` });
-  return { ...out, actions, tenancies: list, marketing: s.marketing || out.marketing, state: { guarantor: g, deleteRequestedAt, application, references } };
+  return { ...out, actions, tenancies: list, marketing: s.marketing || out.marketing, state: { guarantor: g, deleteRequestedAt, application, references, opened, moveInTasks } };
 }
 
 // ---------- routes ----------
@@ -164,7 +171,8 @@ r.put('/marketing', (req, res) => { setAccount(req, { marketing: marketing(obj(r
 
 r.get('/files/:id', (req, res) => {
   if (!records(req).some(t => documentsOf(t).some(f => f.fileId === +req.params.id))) fail(404, 'not found');
-  sendFile(res, req.params.id);
+  const id = +req.params.id, opened = stateOf(req.tid).opened || []; if (!opened.includes(id)) setState(req.tid, { opened: [...opened, id] });
+  sendFile(res, id);
 });
 
 r.get('/references/options', (req, res) => res.json({ housing: HOUSING, employment: EMPLOYMENT, files: FILE_TYPES }));
@@ -175,7 +183,7 @@ r.post('/sign', tx(req => {
   const t = records(req).find(x => ownRow(x, [req.tid])) || fail(404, 'tenancy not found'), own = ownRow(t, [req.tid]);
   if (own.allSigned) fail(409, 'You have already signed this agreement'); if (!canSignNow(t)) fail(409, 'This agreement is not ready for your signature');
   if (+req.body?.fileId !== agreementOf(t).fileId) fail(409, 'Your agent has changed the agreement. Reload the page to read it again');
-  const norm = s => text(s, 'Name', { max: 200 }).replace(/\s+/g, ' ').toLowerCase(), name = own.contactDetails?.fullname || req.user.name; if (norm(req.body?.name) !== norm(name)) fail(400, 'Type your full name exactly as shown');
+  const norm = s => text(s, 'Name', { max: 200 }).replace(/\s+/g, ' ').toLowerCase(), name = own.contactDetails?.fullname || req.user.name; if (norm(req.body?.name) !== norm(name)) fail(400, 'Type your full name exactly as shown'); mustHaveOpened(req, t, 'agreement');
   repo.update('tenancies', t.id, { detail: { ...t.detail, tenants: t.detail.tenants.map(x => (x.id === own.id ? { ...x, allSigned: true, signedAt: new Date().toISOString(), signedName: name } : x)) } });
   moveOn(t.id); if (repo.get('tenancies', t.id).tenancy.stage === 7) notifyAgency('Everyone has signed', `All parties have signed the agreement for ${place(t)}. You can now execute the tenancy.`, tenancyPage(t.id));
   return me(req);
@@ -185,12 +193,13 @@ r.post('/sign', tx(req => {
 r.post('/guide', tx(req => {
   const t = records(req).find(x => ownRow(x, [req.tid])) || fail(404, 'tenancy not found'), own = ownRow(t, [req.tid]); if (!guideWaits(t, own)) fail(409, 'There is no new guide to sign');
   if (+req.body?.fileId !== t.detail.guideRevision.fileId) fail(409, 'Your agent has changed the guide. Reload the page to read it again');
-  const norm = s => text(s, 'Name', { max: 200 }).replace(/\s+/g, ' ').toLowerCase(), name = own.contactDetails?.fullname || req.user.name; if (norm(req.body?.name) !== norm(name)) fail(400, 'Type your full name exactly as shown');
+  const norm = s => text(s, 'Name', { max: 200 }).replace(/\s+/g, ' ').toLowerCase(), name = own.contactDetails?.fullname || req.user.name; if (norm(req.body?.name) !== norm(name)) fail(400, 'Type your full name exactly as shown'); mustHaveOpened(req, t, 'guide');
   setState(req.tid, { guideSigned: { fileId: t.detail.guideRevision.fileId, at: new Date().toISOString(), name } }); return me(req);
 }));
 
 r.put('/application/:step', tx(req => {
-  const step = stepOf(req), value = STEPS[step](obj(req.body));
+  const step = stepOf(req), value = STEPS[step](obj(req.body)), t = records(req).find(x => ownRow(x, [req.tid]));
+  if (step === 'tenancyDocuments') mustHaveOpened(req, t, 'terms', 'agreement'); if (step === 'tenancyGuide') mustHaveOpened(req, t, 'guide');
   setState(req.tid, { application: { ...stateOf(req.tid).application, [step]: value } });
   if (step === 'yourDetails') savePhone(req, value.phoneNumber);
   if (step === 'marketingPreferences') setAccount(req, { marketing: value });
@@ -203,6 +212,12 @@ r.delete('/application/:step', (req, res) => {
   delete application[step];
   setState(req.tid, { application });
   res.json(me(req));
+});
+
+// The move-in checklist: what this tenant ticked off themselves
+r.put('/move-in-tasks/:key', (req, res) => {
+  const { key } = req.params; if (!MOVE_IN_TASKS.includes(key)) fail(404, 'unknown task'); if (typeof req.body?.done !== 'boolean') fail(400, 'done must be true or false');
+  setState(req.tid, { moveInTasks: MOVE_IN_TASKS.filter(k => (k === key ? req.body.done : stateOf(req.tid).moveInTasks?.includes(k))) }); res.json(me(req));
 });
 
 // The last step finishes this tenant's sign up; when everyone is done, the tenancy goes on to referencing

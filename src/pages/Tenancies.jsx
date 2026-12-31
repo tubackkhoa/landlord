@@ -7,6 +7,7 @@ import { useCrud, actionsCol, TENANCY_DOCS } from '../components/crud';
 import { ContactTenants } from '../components/ContactTenants';
 import { ActivityLog, AgreementCard, CancelCard, GuideCard, Occupiers, OfferCard, RentShares, ReportCard, StaffRow, TermsCards } from './TenancyParts';
 import { refState, TenantForm } from './TenantPage';
+import { sentTo, useAct } from '../components/useAct';
 import { FORM_4A, FREQUENCY } from '../lib/tenancy';
 import { AccessRequests } from './AccessRequests';
 
@@ -104,11 +105,18 @@ function NextStep({ t, act, onContact, onAgreement, onSigning }) {
   if ([1, 2].includes(stage) && !t.detail?.emails?.some(e => e.status === 'sent')) return box('Check the details, then contact the tenants', 'The tenants have not been emailed yet. Make sure everything is correct first.', <Button onClick={onContact}>Contact tenants</Button>);
   if (stage === 2) return box('Waiting for the tenants', 'They have to complete their application.', waiting > 0 && <Remind label="Send a reminder" />);
   if (stage === 5 && agreement) return box('Waiting for signatures', 'The agreement is ready. Email the landlords and tenants who still have to sign it.', waiting + t.landlordsToSign.length > 0 && <Remind label="Email them to sign" />);
-  if ([6, 7].includes(stage) && (t.detail?.tenants || []).some(x => x.signedAt) && t.detail?.main?.addedBy && !p.receivedAt && p.total > 0) return box(`Move-in payment: ${money(p.total, false)}`, `First month's rent ${money(p.rent, false)} and deposit ${money(p.deposit, false)}${p.holding ? `, less the holding deposit of ${money(p.holding, false)}` : ''}. The tenants see how to pay in their account.`,
+  if ([6, 7].includes(stage) && (t.detail?.tenants || []).some(x => x.signedAt) && t.detail?.main?.addedBy && !p.receivedAt && p.total > 0) return box(`Move-in payment: ${money(p.total, false)}`, `First rent payment ${money(p.rent, false)}${p.dueOn ? ` (due ${fmtDate(p.dueOn)})` : ''} and deposit ${money(p.deposit, false)}${p.holding ? `, less the holding deposit of ${money(p.holding, false)}` : ''}. The tenants see how to pay in their account.`,
     <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{waiting > 0 && <Remind label="Email tenants to pay" />}<Button onClick={() => confirm('Have you received the full amount?') && act(() => api(`/tenancies/${t.id}/move-in-payment`, { method: 'PUT', body: { received: true } }))}>Mark as received</Button></span>);
   if (stage === 5 && !agreement) return box('Add the tenancy agreement', 'Write it from your template or upload your own, under “Tenancy agreement” below. The landlord and tenants can then read and sign it.', <Button onClick={onAgreement}>Upload agreement</Button>);
   if ([3, 4].includes(stage)) return box('Referencing', 'Check the reference forms below. When you are happy with them, move on to final signing.', <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{waiting > 0 && <Remind label="Send a reminder" />}<Button onClick={onSigning}>Go to final signing</Button></span>);
   return null;
+}
+
+// The offer notice can go to the landlord while the tenants are still busy
+function OfferStep({ t, reload }) {
+  const { act, busy, message } = useAct(reload), waits = t.detail?.progress?.landlordOffer?.statusReason === 'readyToSend';
+  if (!waits || ![2, 3, 4].includes(t.tenancy.stage) || !t.detail?.emails?.some(e => e.status === 'sent')) return null;
+  return <Card><div className="alert" style={{ marginTop: 0 }}><div><b>Landlord offer</b><div>When you're ready, the offer notice can be sent to the landlord.</div>{message}</div><Button disabled={busy} onClick={() => confirm('Email the offer notice to the landlord?') && act(() => api(`/tenancies/${t.id}/offer`, { method: 'POST' }).then(sentTo), x => x)}>{busy ? 'Sending…' : 'Send offer notice'}</Button></div></Card>;
 }
 
 const STEP_NAMES = { yourDetails: 'contact details', tenancyDocuments: 'agreement read', tenancyGuide: 'guide signed', metadata: 'about them', marketingPreferences: 'marketing' };
@@ -119,7 +127,8 @@ function TenantPortal({ t, tn, act }) {
   const answer = accept => act(() => api(`${path}/guarantor`, { method: 'POST', body: { accept } }));
   return <>
     {(done.length > 0 || tn.stage <= 2) && <div className="sub">Application: {done.length} of {p.steps.length} steps{done.length > 0 && done.length < p.steps.length && ` (${done.map(k => STEP_NAMES[k]).join(', ')})`}</div>}
-    {a && <div className="sub">{[a.isStudent && 'Student', a.firstTimeRenting && 'First time renting', a.utilitiesHelp && 'Would like help with utilities'].filter(Boolean).join(' · ')}</div>}
+    {a && <div className="sub">{[a.isStudent && 'Student', a.firstTimeRenting && 'First time renting', [true, 'yes'].includes(a.utilitiesHelp) && 'Would like help with utilities', a.occupants && `${a.occupants} ${a.occupants === 1 ? 'person' : 'people'} in ${a.households} ${a.households === 1 ? 'household' : 'households'}`].filter(Boolean).join(' · ')}</div>}
+    {a?.occupants >= 3 && a.households > 1 && !t.propertyFull?.detail?.isHmo && <div className="error">Three or more people from more than one household: this home may be an HMO. Check whether it <a href="https://www.gov.uk/find-licences/house-in-multiple-occupation-licence" target="_blank" rel="noreferrer">needs a licence</a>.</div>}
     {tn.stage > 2 && t.tenancy.stage < 6 && (p.references || p.next === 'references') && <div className="sub">References: {refState(p.references)} <Link to={`${base}/tenancy/${t.id}/tenant/${tn.id}/referencing`}>{p.references?.submittedAt && !p.references.passedAt && !p.references.rejectedAt ? 'Review' : 'View'}</Link></div>}
     {tn.guarantor?.name && <div className="sub">Guarantor: {[tn.guarantor.name, tn.guarantor.email, tn.guarantor.phone].filter(Boolean).join(' · ')}</div>}
     {!tn.guarantor?.name && !g && tn.needsGuarantor && <div className="sub">Needs a guarantor</div>}
@@ -165,6 +174,7 @@ export function TenancyDetail() {
       {tab === 'overview' && <>
         <Progress p={d.progress} onExecute={async () => { await api(`/tenancies/${id}`, { method: 'PUT', body: { stage: 6 } }); reload(); }} />
         <NextStep t={t} act={act} onContact={() => setContact(true)} onAgreement={() => crud.add('tenancy_documents', { tenancyId: t.id, type: 'agreement' })} onSigning={() => act(() => api(`/tenancies/${id}`, { method: 'PUT', body: { stage: 5 } }))} />
+        <OfferStep t={t} reload={reload} />
         <div className="grid side">
           <Card title="Summary">
             <div className="kv"><div className="label">Address</div>{addr(t.property.address)}</div>

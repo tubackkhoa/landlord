@@ -5,7 +5,7 @@ import { branding } from '../branding.js';
 import { Router } from 'express';
 import { repo } from '../db.js';
 import { notifyAgency, tenancyPage } from '../notify.js';
-import { addDocument, removeDocument, sendFile, tx } from '../crud.js';
+import { addDocument, create, removeDocument, validDate, sendFile, tx } from '../crud.js';
 import { answerOffer, offerFor, offerWaits, sendOffer } from '../offers.js';
 import { approveReport, reportFor, reportWaits } from '../references.js';
 import { agreementOf, canSignNow, isActivePolicy, moveOn, runningIds } from '../lifecycle.js';
@@ -69,7 +69,9 @@ function toTenancy(t, p) {
     isAssuredTenancyTransition: !!x.isAssuredTenancyTransition, canViewContract: x.stage === 6, hasReferencingReport: false,
     tenants: tenants.map(k => ({ id: k.id, name: k.contactDetails?.fullname || k.name || 'Tenant', guarantor: k.guarantor ? { name: k.guarantor.contactDetails?.fullname || k.guarantor.name || 'Yes' } : null })),
     deposit: d?.type ? { type: d.type, amount: gbp((d.amount || 0) * 100), provider: d.provider || null, holder: d.holder || null } : null,
-    documents: agreementOf(t) ? [{ type: 'tenancyAgreement', status: x.stage === 6 ? 'completed' : 'toSign', completedDate: null, fileId: agreementOf(t).fileId, url: `/api/landlord/files/${agreementOf(t).fileId}` }] : [],
+    documents: [...(agreementOf(t) ? [{ type: 'tenancyAgreement', status: x.stage === 6 ? 'completed' : 'toSign', completedDate: null, fileId: agreementOf(t).fileId, url: `/api/landlord/files/${agreementOf(t).fileId}` }] : []),
+      ...(t.detail?.offer?.sentAt ? [{ type: 'offerNotice', status: t.detail.offer.answer || 'sent', completedDate: t.detail.offer.answeredAt || t.detail.offer.sentAt, fileId: t.detail.offer.fileId, url: `/api/landlord/offer/${t.id}/file` }] : []),
+      ...(t.detail?.report?.sentAt ? [{ type: 'referenceReport', status: t.detail.report.approvedAt ? 'approved' : 'sent', completedDate: t.detail.report.approvedAt || t.detail.report.sentAt, fileId: t.detail.report.fileId, url: `/api/landlord/report/${t.id}/file` }] : [])],
   };
 }
 function tenanciesOf(req, p) {
@@ -113,6 +115,12 @@ const IN_PROGRESS = ['created', 'sent', 'supplier-identified'];
 const movesOf = p => repo.all('moves').filter(m => +m.propertyId === p.id)
   .sort((a, b) => String(b.moveDate).localeCompare(String(a.moveDate)))
   .map(m => ({ id: m.id, type: m.type, date: m.moveDate, status: (m.utilityMoves || []).some(u => IN_PROGRESS.includes(u.status)) ? 'inProgress' : 'completed', utilities: (m.utilityMoves || []).map(u => ({ type: u.type, supplier: u.supplier?.name || null, status: u.status })) }));
+// A landlord who manages the property themselves (let only, not an HMO) tells the agent about a move out, once per tenancy
+function canMoveOut(req, p) {
+  if (mgmt(p.serviceLevel) !== 'letOnly' || p.detail?.isHmo) return [];
+  const outs = repo.all('moves').filter(m => +m.propertyId === p.id && m.type === 'move-out'), busy = m => m.moveDate >= today() || (m.utilityMoves || []).some(u => IN_PROGRESS.includes(u.status));
+  return currentTenancies(req, p).filter(t => repo.get('tenancies', t.id) && !outs.some(m => (m.tenancyId ? +m.tenancyId === t.id : busy(m)))).map(t => ({ id: t.id, startDate: t.startDate, bedroom: t.bedroom, tenants: t.tenants.map(x => x.name) }));
+}
 function rentProtection(p) {
   const pol = repo.list('policies', { where: { propertyId: String(p.id) }, limit: 1000 }).results.filter(x => x.policyStatus !== 'cancelled').sort((a, b) => String(b.coverEndDate).localeCompare(String(a.coverEndDate)))[0];
   const active = !!pol && isActivePolicy(pol);
@@ -171,10 +179,20 @@ r.get('/property/:id', (req, res) => {
   res.json({
     property: toProperty(req, p), rentProtection: rentProtection(p), llbc,
     insurance: 'llbc' in own ? [{ type: 'buildingsAndContentsInsurance', expiryDate: own.llbc?.expiryDate ?? null }] : cap?.insurance || [{ type: 'buildingsAndContentsInsurance', expiryDate: null }],
-    safety: Object.keys(CERTS).map(t => safetyDoc(req, p, t)), moves: { propertyMoves: movesOf(p) },
+    safety: Object.keys(CERTS).map(t => safetyDoc(req, p, t)), moves: { propertyMoves: movesOf(p), canMoveOut: canMoveOut(req, p) },
     tenancies: tenanciesOf(req, p), termsOfBusiness: [...myTerms(req).filter(x => x.propertyId === p.id), ...(cap?.termsOfBusiness || [])],
   });
 });
+
+r.post('/property/:id/move-out', tx(req => {
+  const p = myProperty(req), b = req.body || {}, t = canMoveOut(req, p).find(t => t.id === b.tenancyId) || fail(409, 'You cannot add a move out for this tenancy. Please contact your agent');
+  const moveDate = (validDate(b.moveDate, 'Move out date') || fail(400, 'Move out date is required')).slice(0, 10), latest = new Date(Date.now() + 366 * 864e5).toISOString().slice(0, 10);
+  if (moveDate < (t.startDate || '').slice(0, 10)) fail(400, 'The move out date is before the start of the tenancy'); if (moveDate > latest) fail(400, 'The move out date is more than a year away');
+  if (!['agent', 'landlord'].includes(b.suppliers)) fail(400, 'Say who tells the suppliers');
+  create('moves', { type: 'move-out', propertyId: p.id, tenancyId: t.id, moveDate, suppliersToldBy: b.suppliers }, { user: req.user });
+  notifyAgency('A landlord added a move out', `${req.user.name} says the tenants of ${p.address.address1}, ${p.address.postcode} move out on ${moveDate.split('-').reverse().join('/')}. ${b.suppliers === 'agent' ? 'They would like you to tell the council and the suppliers.' : 'They will tell the council and the suppliers themselves.'}`, `/company/main/agent_manage_property/${p.id}/utilities`);
+  return { ok: true };
+}));
 
 const saveInsurance = (req, p, llbc) => { const all = state(req).property || {}; setState(req, { property: { ...all, [p.id]: { ...all[p.id], llbc } } }); };
 r.put('/property/:id/insurance', (req, res) => {

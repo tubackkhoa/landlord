@@ -22,13 +22,15 @@ function details(b) {
   if ('payer' in b) { out.payer = b.payer ? { name: text(b.payer.name, 'Payer') || fail(400, 'Who pays the deposit? Enter a name'), email: text(b.payer.email, 'Payer email'), phone: text(b.payer.phone, 'Payer phone'), address: text(b.payer.address, 'Payer address', 400) } : null; if (out.payer?.email && !isEmail(out.payer.email)) fail(400, 'The email of the person who pays the deposit is not valid'); }
   return out;
 }
+// Without references, the agreement still needs to know where the tenant lives now
+const needsAddress = (b, x) => { if ('referencingRequired' in b && !b.referencingRequired && !('address' in b ? b.address : x?.contactDetails?.address)?.line1) fail(400, 'Add the current address of a tenant who does not fill in the reference form'); return b; };
 const others = t => (t.detail?.tenants || []).map(x => ({ id: x.id }));
 export const sharesOf = t => { const list = t.detail?.tenants || [], s = rentShares((t.detail?.main?.monthlyRentalAmount?.amount ?? 0) / 100, list); return Object.fromEntries(list.map((x, i) => [x.id, s[i]])); };
 
 export function peopleRoutes(app) {
-  app.post('/api/tenancies/:id/tenants', tx((req, ctx) => { const t = tenancyOf(req); unsigned(t); return update('tenancies', t.id, { tenants: [...others(t), details(req.body)] }, ctx).detail.tenants.at(-1); }));
+  app.post('/api/tenancies/:id/tenants', tx((req, ctx) => { const t = tenancyOf(req); unsigned(t); return update('tenancies', t.id, { tenants: [...others(t), needsAddress(details(req.body))] }, ctx).detail.tenants.at(-1); }));
   app.put('/api/tenancies/:id/tenants/:tid', tx((req, ctx) => {
-    const t = tenancyOf(req), x = tenantOf(req, t), b = details(req.body); if (['forename', 'middlename', 'surname', 'fullname'].some(k => k in b && b[k] !== (x.contactDetails?.[k] || ''))) unsigned(t);
+    const t = tenancyOf(req), x = tenantOf(req, t), b = needsAddress(details(req.body), x); if (['forename', 'middlename', 'surname', 'fullname'].some(k => k in b && b[k] !== (x.contactDetails?.[k] || ''))) unsigned(t);
     return update('tenancies', t.id, { tenants: others(t).map(o => (o.id === x.id ? { ...b, id: x.id } : o)) }, ctx).detail.tenants.find(y => y.id === x.id);
   }));
   app.delete('/api/tenancies/:id/tenants/:tid', tx((req, ctx) => {

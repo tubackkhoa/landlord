@@ -27,7 +27,7 @@ test('the checklist shows what is missing, and documents reach the tenant', asyn
 });
 test('after the application comes the reference form, which the agent passes or sends back', async () => {
   assert.equal((await me()).next.key, 'application');
-  for (const [k, v] of Object.entries({ yourDetails: { firstName: 'Tom', lastName: 'Tenant', phoneNumber: '0123456789' }, tenancyDocuments: { reviewed: true }, tenancyGuide: { signature: 'Tom' }, metadata: {}, marketingPreferences: {} })) await ok(tom, 'PUT', `/api/tenant/application/${k}`, v);
+  for (const [k, v] of Object.entries({ yourDetails: { confirmed: true, electronicDocuments: true, firstName: 'Tom', lastName: 'Tenant', phoneNumber: '0123456789' }, tenancyDocuments: { reviewed: true }, tenancyGuide: { signature: 'Tom' }, metadata: { isStudent: true, firstTimeRenting: false, propertyType: 'Terraced house', bedrooms: 2, occupants: 2, households: 1, utilitiesHelp: 'no' }, marketingPreferences: {} })) await ok(tom, 'PUT', `/api/tenant/application/${k}`, v);
   assert.equal((await me()).next.key, 'references');
   const a = { dateOfBirth: '1990-02-03', currentAddress: '2 Low Road', housing: 'Renting', landlordName: 'Old Lord', landlordContact: 'old@x.co', employment: 'Employed', yearlyIncome: '40000', employerName: 'Acme', employerContact: 'hr@acme.co', consent: true }, send = b => tom('POST', '/api/tenant/references', { ...a, ...b });
   assert.match((await send()).json.error, /ID/); const up = await ok(tom, 'POST', '/api/tenant/references/files', doc({ type: 'id', fileName: 'passport.png' })), fileId = up.state.references.files[0].fileId;
@@ -41,7 +41,7 @@ test('after the application comes the reference form, which the agent passes or 
 test('signing, then the first payment, which only starts when everyone has signed', async () => {
   await ok(agent, 'PUT', `/api/tenancies/${t.id}`, { stage: 5 }); const doc1 = await ok(agent, 'POST', `/api/tenancies/${t.id}/documents`, doc({ type: 'agreement' })); assert.equal((await me()).next.key, 'sign');
   connect(); assert.deepEqual((await ok(agent, 'POST', `/api/tenancies/${t.id}/emails`, { type: 'next' })).results.map(x => x.to), ['tom@x.co', 'lena@x.co'], 'the landlord has to sign too');
-  await ok(tom, 'POST', '/api/tenant/sign', { name: 'Tom Tenant', fileId: doc1.fileId }); let x = await me(); assert.equal(x.next, null); assert.equal(x.moveInMonies.shouldPay, false, 'the landlord has not signed');
+  await tom('GET', `/api/tenant/files/${doc1.fileId}`); await ok(tom, 'POST', '/api/tenant/sign', { name: 'Tom Tenant', fileId: doc1.fileId }); let x = await me(); assert.equal(x.next, null); assert.equal(x.moveInMonies.shouldPay, false, 'the landlord has not signed');
   const row = JSON.parse(d.prepare('SELECT data FROM tenancies WHERE id = ?').get(t.id).data); row.tenancy.stage = 7; d.prepare('UPDATE tenancies SET data = ? WHERE id = ?').run(JSON.stringify(row), t.id);
   x = await me(); assert.equal(x.next.key, 'pay'); assert.equal(x.moveInMonies.amountOutstanding, 1950); assert.equal(x.actions.filter(a => /Pay/.test(a.title)).length, 1);
   await ok(agent, 'PUT', `/api/tenancies/${t.id}/move-in-payment`, { received: true }); assert.equal((await me()).next, null);

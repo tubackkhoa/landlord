@@ -115,10 +115,11 @@ export function LandlordProperty() {
       <div style={{ fontSize: 18, marginBottom: 16 }}>{p.address.line3}, {p.address.postcode}</div>
       <Tabs items={[['overview', 'Overview'], ['tenancies', 'Tenancies'], ['termsOfBusiness', 'Terms of Business'], ['utilities', 'Utilities']].map(([k, label]) => ({ to: `${b}/${k}`, label }))} />
       {tab === 'overview' && <PropertyOverview d={data} reload={reload} b={b} />}
-      {tab === 'tenancies' && <PropertyTenancies d={data} />}
+      {tab === 'tenancies' && <PropertyTenancies d={data} b={b} />}
       {tab === 'termsOfBusiness' && <Card><div className="table-wrap"><table className="table"><thead><tr>{['Service level', 'Status', 'Date created', 'Management fee', 'Fee frequency'].map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{data.termsOfBusiness.length ? data.termsOfBusiness.map((t, i) => <tr key={i}><td>{MGMT[t.serviceLevel] || SERVICE_LEVEL[t.serviceLevel] || t.serviceLevel}</td><td>{t.id && t.text ? <Link to={`/landlord-hub/terms/${t.id}`}>{t.status === 'signed' ? 'Signed' : 'Read and sign'}</Link> : titleCase(t.status)}</td><td>{fmtDate(t.createdAt)}</td><td>{t.managementFee}</td><td>{t.feeFrequency}</td></tr>) : <tr><td colSpan={5} className="muted" style={{ textAlign: 'center' }}>No results found.</td></tr>}</tbody></table></div>
         <div className="muted" style={{ textAlign: 'right' }}>{data.termsOfBusiness.length ? `1 - ${data.termsOfBusiness.length}` : '0 - 0'} of {data.termsOfBusiness.length}</div></Card>}
+      {tab === 'utilities' && data.moves.canMoveOut?.length > 0 && <MoveOut pid={p.id} tenancies={data.moves.canMoveOut} reload={reload} />}
       {tab === 'utilities' && <Card>{data.moves.propertyMoves.length ? data.moves.propertyMoves.map(m => <div key={m.id} className="ll-box"><div className="ll-row"><b>{titleCase(m.type)} · {fmtDate(m.date)}</b><Badge tone={m.status === 'inProgress' ? 'amber' : 'green'}>{titleCase(m.status)}</Badge></div>
         {m.utilities.map((u, i) => { const [label, tone] = UTILITY_STATUS[u.status] || [titleCase(u.status), 'grey']; return <div key={i} className="ll-row" style={{ marginTop: 8 }}><span>{titleCase(u.type)}{u.supplier && <span className="muted"> · {u.supplier}</span>}</span><Badge tone={tone}>{label}</Badge></div>; })}</div>)
         : <p>Once all parties have signed a new tenancy agreement, a corresponding move in will automatically appear here.</p>}</Card>}
@@ -206,7 +207,50 @@ function UploadModal({ type, onSave, onClose }) {
   );
 }
 
-function PropertyTenancies({ d }) {
+// Only for a home that the landlord manages (let only). The agent gets it; nothing is sent to suppliers or tenants
+function MoveOut({ pid, tenancies, reload }) {
+  const [open, setOpen] = useState(false), [review, setReview] = useState(false), [v, setV] = useState({}), { save, busy, error } = useSave();
+  const start = () => { setV({ tenancyId: tenancies[0].id, moveDate: '', suppliers: '' }); setReview(false); setOpen(true); }, t = tenancies.find(x => x.id === v.tenancyId);
+  const WHO = { agent: 'I would like my agent to tell them', landlord: 'I will tell them myself' };
+  return <>
+    <p><Button onClick={start}>Add a move out</Button></p>
+    {open && <Modal title="Add a move out" onClose={() => setOpen(false)}>{!review ? <form className="form" onSubmit={e => { e.preventDefault(); setReview(true); }}>
+      {tenancies.length > 1 && <label><span>Who is moving out?</span><select className="input" value={v.tenancyId} onChange={e => setV({ ...v, tenancyId: +e.target.value })}>{tenancies.map(x => <option key={x.id} value={x.id}>{[x.bedroom && `Room ${x.bedroom}`, x.tenants.join(', ')].filter(Boolean).join(': ')}</option>)}</select></label>}
+      <label><span>Move out date</span><input className="input" type="date" required min={t?.startDate?.slice(0, 10)} value={v.moveDate} onChange={e => setV({ ...v, moveDate: e.target.value })} /></label>
+      <b>Who tells the council and the gas, electricity and water suppliers?</b>
+      {Object.entries(WHO).map(([k, l]) => <label key={k} className="check"><input type="radio" name="suppliers" required checked={v.suppliers === k} onChange={() => setV({ ...v, suppliers: k })} /> {l}</label>)}
+      <Button type="submit">Continue</Button></form> : <>
+      <p>Moving out on <b>{fmtDate(v.moveDate)}</b>: {t?.tenants.join(', ')}</p><p>Council and suppliers: {WHO[v.suppliers]}.</p>
+      <p className="muted">This tells your agent. It does not end the tenancy or give notice to the tenants.</p>{error}
+      <div className="actions"><Button disabled={busy} onClick={() => save(async () => { await api(`/landlord/property/${pid}/move-out`, { method: 'POST', body: v }); setOpen(false); reload(); })}>Add move out</Button><Button variant="ghost" onClick={() => setReview(false)}>Back</Button></div></>}</Modal>}
+  </>;
+}
+
+const DOC_STATUS = { toSign: 'To sign', completed: 'Signed by everyone', sent: 'Sent', accepted: 'Accepted', refused: 'Refused', approved: 'Approved' };
+const docStatus = d => `${DOC_STATUS[d.status] || titleCase(d.status)}${d.completedDate ? ` on ${fmtDate(d.completedDate)}` : ''}`;
+export function LandlordTenancy() {
+  const { lid, pid, id } = useParams(), { data, error } = useApi(`/landlord/property/${pid}`); if (error) return <NotFound />; if (!data) return null;
+  const t = data.tenancies.find(x => x.id === +id), p = data.property, b = `/landlord-hub/landlord/${lid}/property/${pid}`; if (!t) return <NotFound />;
+  const people = t.tenants.flatMap(x => [{ key: x.id, name: x.name, role: 'Tenant' }, ...(x.guarantor ? [{ key: `g${x.id}`, name: x.guarantor.name, role: `Guarantor of ${x.name}` }] : [])]), [label, tone] = TSTATUS[t.status] || [titleCase(t.status), 'grey'];
+  const docs = [...t.documents, ...(t.landlordSignedAt ? [{ type: 'yourSignature', status: 'signed', completedDate: t.landlordSignedAt }] : [])];
+  return (
+    <Page crumb={<><Link to="/landlord-hub/home">Home</Link> / <Link to={`${b}/overview`}>{line(p.address)}</Link> / <Link to={`${b}/tenancies`}>Tenancies</Link> / Tenancy details</>}>
+      <h1 className="ll-title" style={{ marginBottom: 4 }}>{line(p.address)}</h1>
+      <p><Badge tone={tone}>{label}</Badge> {t.status === 'openApplication' ? 'Proposed start' : 'Start'}: {fmtDate(t.startDate)}{t.endDate && ` · End: ${fmtDate(t.endDate)}`}{t.bedroom && ` · Room ${t.bedroom}`}</p>
+      <Card title="Documents"><div className="table-wrap"><table className="table"><thead><tr><th>Document</th><th>Status</th><th /></tr></thead><tbody>
+        {docs.map((d, i) => <tr key={i}><td><FaFilePdf /> {titleCase(d.type)}</td><td>{docStatus(d)}</td><td style={{ textAlign: 'right' }}>{d.url && <a href={d.url} target="_blank" rel="noreferrer">View</a>}</td></tr>)}
+        {!docs.length && <tr><td colSpan={3} className="muted">No documents yet.</td></tr>}</tbody></table></div></Card>
+      <div className="grid c2">
+        <Card title="Tenants">{people.map(x => <div key={x.key} className="kv"><b>{x.name}</b><div className="muted">{x.role}</div></div>)}{!people.length && <p className="muted">No tenants yet.</p>}</Card>
+        <Card title="Rent and deposit"><div className="kv"><div className="label">Rent</div>{money(t.monthlyRent)} /month</div>
+          <div className="kv"><div className="label">Deposit</div>{t.deposit ? <>{money(t.deposit.amount)}<div className="muted">{[titleCase(t.deposit.type.toLowerCase()), t.deposit.provider, t.deposit.holder && `held by ${t.deposit.holder}`].filter(Boolean).join(' · ')}</div></> : 'None'}</div>
+          <div className="kv"><div className="label">Tenancy</div>{TTYPE[t.type] || titleCase(t.type)} | {MGMT[t.managementLevel] || titleCase(t.managementLevel)}</div></Card>
+      </div>
+    </Page>
+  );
+}
+
+function PropertyTenancies({ d, b }) {
   const [open, setOpen] = useState({});
   const list = [...d.tenancies].sort((a, b) => String(a.startDate).localeCompare(String(b.startDate)));
   return (<>
@@ -220,7 +264,7 @@ function PropertyTenancies({ d }) {
           <div style={{ fontSize: 18 }}>{money(t.monthlyRent)} /month</div>
           <div className="muted">{t.isAssuredTenancyTransition ? 'Assured Tenancy (Transitioned from AST)' : TTYPE[t.type] || titleCase(t.type)} | {MGMT[t.managementLevel] || titleCase(t.managementLevel)}</div>
           <hr />
-          <a href="#" className="ll-more" onClick={e => { e.preventDefault(); setOpen({ ...open, [t.id]: !open[t.id] }); }}>{open[t.id] ? <FaChevronUp /> : <FaChevronDown />} Show {open[t.id] ? 'less' : 'more'} details</a>
+          <a href="#" className="ll-more" onClick={e => { e.preventDefault(); setOpen({ ...open, [t.id]: !open[t.id] }); }}>{open[t.id] ? <FaChevronUp /> : <FaChevronDown />} Show {open[t.id] ? 'less' : 'more'} details</a> <Link style={{ float: 'right' }} to={`${b}/tenancy/${t.id}`}>View tenancy details</Link>
           {open[t.id] && <div className="ll-details">
             <div><h4>Tenants</h4>{t.tenants.map(x => <div key={x.id}>{x.name}{x.guarantor && <span className="muted"> (guarantor: {x.guarantor.name})</span>}</div>)}</div>
             <div><h4>Deposit</h4>{t.deposit ? <>{money(t.deposit.amount)} · {titleCase(t.deposit.type.toLowerCase())}<div className="muted">{[t.deposit.provider, t.deposit.holder && `held by ${t.deposit.holder}`].filter(Boolean).join(' · ')}</div></> : 'None'}</div>
@@ -277,12 +321,12 @@ export function SignContract() {
           <div><h4>Type</h4>{TTYPE[t.type] || t.type} | {MGMT[t.managementLevel]}</div>
           <div><h4>Tenants</h4>{t.tenants.map(x => x.name).join(', ')}</div>
           <div><h4>Deposit</h4>{t.deposit ? [money(t.deposit.amount), t.deposit.provider].filter(Boolean).join(' · ') : 'None'}</div>
-          <div><h4>Documents</h4>{t.documents.length ? t.documents.map(doc => <div key={doc.fileId}>{doc.url ? <a href={doc.url} target="_blank" rel="noreferrer">Open the tenancy agreement</a> : titleCase(doc.type)}</div>) : 'None yet'}</div>
+          <div><h4>Documents</h4>{t.documents.length ? t.documents.map(doc => <div key={doc.type}>{doc.url ? <a href={doc.url} target="_blank" rel="noreferrer">Open the {titleCase(doc.type).toLowerCase()}</a> : titleCase(doc.type)}</div>) : 'None yet'}</div>
         </div>
       </Card>
       <Card title="Signature">
         {data.signedAt ? <p><Badge tone="green">Signed</Badge> You signed this contract on {fmtDate(data.signedAt)}. <Link to="/landlord-hub/home">Back to home</Link></p> : !data.canSign ? <p>{data.waitingForAgreement ? "Your agent hasn't added the tenancy agreement yet. You can sign it once it is here." : "This contract doesn't need your signature."} <Link to="/landlord-hub/home">Back to home</Link></p> : (
-          <form className="form" onSubmit={e => { e.preventDefault(); save(async () => { await api(`/landlord/tenancy/${id}/sign`, { method: 'POST', body: { name, fileId: t.documents[0]?.fileId } }); reload(); }); }}>
+          <form className="form" onSubmit={e => { e.preventDefault(); save(async () => { await api(`/landlord/tenancy/${id}/sign`, { method: 'POST', body: { name, fileId: t.documents.find(x => x.type === 'tenancyAgreement')?.fileId } }); reload(); }); }}>
             <p>By typing your full name below you confirm you have reviewed the tenancy agreement and agree to its terms.</p>
             <label><span>Type your full name ({me})</span><input className="input" required value={name} onChange={e => setName(e.target.value)} /></label>
             {saveError}

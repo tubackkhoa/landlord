@@ -17,7 +17,7 @@ const full = t => ok(agent, 'GET', `/api/tenancies/${t.id}/full`);
 test('from sign up to a complete tenancy', async () => {
   const { t, property, asTenant, asLandlord, k } = await setup(); let me = await ok(asTenant, 'GET', '/api/tenant/me');
   assert.deepEqual(me.steps, ['yourDetails', 'metadata', 'marketingPreferences']); assert(me.actions.some(a => /application/.test(a.title)));
-  await ok(asTenant, 'PUT', '/api/tenant/application/yourDetails', { firstName: 'Tom', lastName: 'T', phoneNumber: '0123456789' }); await ok(asTenant, 'PUT', '/api/tenant/application/metadata', { isStudent: true });
+  await ok(asTenant, 'PUT', '/api/tenant/application/yourDetails', { confirmed: true, electronicDocuments: true, firstName: 'Tom', lastName: 'T', phoneNumber: '0123456789' }); await ok(asTenant, 'PUT', '/api/tenant/application/metadata', { isStudent: true, firstTimeRenting: false, propertyType: 'Terraced house', bedrooms: 2, occupants: 2, households: 1, utilitiesHelp: 'no' });
   assert.equal((await full(t)).tenancy.stage, 2); await ok(asTenant, 'PUT', '/api/tenant/application/marketingPreferences', { email: false });
   let f = await full(t); assert.equal(f.tenancy.stage, 3, 'everyone finished, so referencing starts'); assert.equal(f.detail.progress.tenantSignUp.status, 'complete'); assert.equal(Object.values(f.portal)[0].application.metadata.isStudent, true);
   await ok(agent, 'PUT', `/api/tenancies/${t.id}`, { stage: 5 });
@@ -37,7 +37,7 @@ test('going back a stage clears the signatures, and people can sign again', asyn
   const { t, asTenant, asLandlord, k } = await setup({ stage: 5 }), add = () => ok(agent, 'POST', `/api/tenancies/${t.id}/documents`, { type: 'agreement', fileName: 'a.pdf', data: PDF }), a = await add();
   await ok(asLandlord, 'POST', `/api/landlord/tenancy/${t.id}/sign`, { name: 'Lena Lord' + k, fileId: a.fileId }); await ok(agent, 'PUT', `/api/tenancies/${t.id}`, { stage: 3 }); const b = await add(); await ok(agent, 'PUT', `/api/tenancies/${t.id}`, { stage: 5 });
   assert.equal((await asLandlord('POST', `/api/landlord/tenancy/${t.id}/sign`, { name: 'Lena Lord' + k, fileId: a.fileId })).status, 409, 'the old agreement');
-  await ok(asLandlord, 'POST', `/api/landlord/tenancy/${t.id}/sign`, { name: 'Lena Lord' + k, fileId: b.fileId }); await ok(asTenant, 'POST', '/api/tenant/sign', { name: 'Tom Tenant' + k, fileId: b.fileId }); assert.equal((await full(t)).tenancy.stage, 7);
+  await ok(asLandlord, 'POST', `/api/landlord/tenancy/${t.id}/sign`, { name: 'Lena Lord' + k, fileId: b.fileId }); assert.equal((await asTenant('POST', '/api/tenant/sign', { name: 'Tom Tenant' + k, fileId: b.fileId })).status, 409, 'not opened yet'); await asTenant('GET', `/api/tenant/files/${b.fileId}`); await ok(asTenant, 'POST', '/api/tenant/sign', { name: 'Tom Tenant' + k, fileId: b.fileId }); assert.equal((await full(t)).tenancy.stage, 7);
 });
 test('occupied follows the dates, without anyone saving the tenancy', async () => {
   const { t, property } = await setup({ stage: 6, startDate: day(5) }), current = async () => (await ok(agent, 'GET', `/api/properties/${property.id}`)).currentTenancies.length, inView = async v => (await ok(agent, 'GET', `/api/tenancies?view=${v}&limit=100`)).results.some(x => x.id === t.id);

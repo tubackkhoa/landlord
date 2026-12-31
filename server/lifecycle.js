@@ -47,10 +47,11 @@ export const tenantState = id => repo.kvGet(`tenant_state:${id}`) || {};
 export const tenantSteps = t => ['yourDetails', ...((t.detail?.files || []).some(f => ['agreement', 'terms'].includes(f.type)) ? ['tenancyDocuments'] : []), ...((t.detail?.files || []).some(f => f.type === 'guide') ? ['tenancyGuide'] : []), 'metadata', 'marketingPreferences'];
 // Tenancies made here go through the whole flow; imported ones had their references and payments elsewhere
 const isOurs = t => !!t.detail?.main?.addedBy;
-// The first payment: a month's rent and the deposit, less a holding deposit. Only once everyone, the landlord too, has signed: rent may not be asked for before that
+// The first payment: the rent of the first period (as set, or one normal payment) and the deposit, less a holding deposit. Only once everyone, the landlord too, has signed: rent may not be asked for before that
 export function moveInPayment(t) {
-  const m = t.detail?.main || {}, rent = (m.monthlyRentalAmount?.amount ?? 0) / 100, deposit = t.detail?.deposit?.amount || 0, holding = (m.holdingDepositTotalAmount?.amount ?? 0) / 100;
-  return { rent, deposit, holding, total: Math.max(0, Math.round((rent + deposit - holding) * 100) / 100), receivedAt: t.detail?.moveIn?.receivedAt || null };
+  const m = t.detail?.main || {}, terms = m.terms || {}, own = m.rentDetails?.paymentFrequency && m.rentDetails.amount?.amount, deposit = t.detail?.deposit?.amount || 0, holding = (m.holdingDepositTotalAmount?.amount ?? 0) / 100;
+  const rent = terms.firstPayment > 0 ? terms.firstPayment : (own ?? m.monthlyRentalAmount?.amount ?? 0) / 100;
+  return { rent, deposit, holding, dueOn: terms.firstPaymentDate || null, total: Math.max(0, Math.round((rent + deposit - holding) * 100) / 100), receivedAt: t.detail?.moveIn?.receivedAt || null };
 }
 export const paymentDue = (t, x) => { const p = moveInPayment(t); return isOurs(t) && [6, 7].includes(t.tenancy.stage) && !!x.signedAt && !p.receivedAt && p.total > 0; };
 // The landlords who still have to sign the agreement. tenancy.landlords follows the order of the property's landlords

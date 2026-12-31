@@ -135,7 +135,10 @@ select.input { background: #fff; }
 .checks { list-style: none; padding: 0; }
 .checks li { padding: 6px 0 6px 28px; position: relative; }
 .checks li::before { content: '✓'; position: absolute; left: 0; color: #5cb85c; font-weight: 800; }
-.checks li.done { color: var(--muted); text-decoration: line-through; }
+.apply-list li { display: flex; justify-content: space-between; gap: 12px; } .checks li.todo::before { content: '○'; color: var(--muted); }
+.choice { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; } .choice legend { padding: 0 0 6px; font-weight: 600; }
+.checks li.done { color: var(--muted); text-decoration: line-through; } .checks.apply-list li.done { text-decoration: none; border: 0; background: none; } .apply-list li.done span { text-decoration: line-through; }
+@media (min-width: 1000px) { .grid.side.wide-first { grid-template-columns: 3fr 2fr; } .wide-first .countdown { flex-wrap: wrap; gap: 8px; } .wide-first .countdown div { padding: 10px; min-width: 52px; } .wide-first .countdown b { font-size: 24px; } }
 .promo-banner { background: #2f7d6d; color: #fff; }
 .countdown { display: flex; gap: 14px; } .countdown div { text-align: center; background: #f2f5f8; border-radius: 8px; padding: 12px 16px; }
 .countdown b { display: block; font-size: 30px; } .countdown small { color: var(--muted); }
@@ -284,3 +287,5 @@ label.check input { flex: none; width: 18px; height: 18px; margin: 0; }
 .choice-row { display: flex; flex-wrap: wrap; gap: 8px; } .choice-row label { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; cursor: pointer; } .choice-row label:has(:checked) { border-color: var(--teal); }
 @media (max-width: 760px) { .ask-open span { display: none; } .ask-open { padding: 15px; } .ask { right: 12px; bottom: 12px; } }
 @media print { .ask, .ask-open { display: none; } }
+.tasks-progress { width: 100%; height: 8px; accent-color: var(--teal); margin-bottom: 12px; }
+.task { margin-bottom: 10px; } .task summary { cursor: pointer; } .task summary .badge { margin-left: 8px; } .task ul { padding-left: 20px; } .task li { margin: 6px 0; }

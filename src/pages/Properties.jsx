@@ -85,6 +85,7 @@ export function MovesPanel({ moves, nav, crud, propertyId }) {
         ]} />
         <h3>Contacts</h3>
         {m.contacts.map(c => <div key={c.id}>{c.firstName} {c.lastName} <span className="muted">({c.type})</span></div>)}
+        {m.suppliersToldBy && <p><b>Council and suppliers</b> {m.suppliersToldBy === 'landlord' ? 'The landlord tells them.' : 'The landlord would like you to tell them.'}</p>}
         <p className="muted">Created by {m.createdBy} on {fmtDate(m.createdAt)}</p>
       </Card>
     </div>

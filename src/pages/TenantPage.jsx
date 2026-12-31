@@ -33,8 +33,8 @@ export function TenantForm({ t, x, onDone }) {
   const show = list => <div className="form-grid">{list.map(y => <FormField key={y.name} f={y} value={v[y.name]} set={z => set(y.name, z)} />)}</div>, box = (k, label) => <FormField f={f(k, label, 'checkbox')} value={v[k]} set={z => set(k, z)} />;
   return (
     <form className="form" onSubmit={submit}>{show(FIELDS)}
-      {EXTRA.map(([k, label, list]) => <div key={k}>{box(k, label)}{v[k] && show(list)}</div>)}
-      {box('referencingRequired', 'Ask this tenant to fill in the reference form')}{box('needsGuarantor', 'Needs a guarantor')}
+      {EXTRA.map(([k, label, list]) => <div key={k}>{box(k, label)}{v[k] && show(k === 'hasAddress' && !v.referencingRequired ? list.map(y => ({ ...y, required: y.name !== 'a_line2' })) : list)}</div>)}
+      <FormField f={f('referencingRequired', 'Ask this tenant to fill in the reference form', 'checkbox')} value={v.referencingRequired} set={z => setV(o => ({ ...o, referencingRequired: z, hasAddress: o.hasAddress || !z }))} />{box('needsGuarantor', 'Needs a guarantor')}
       {!x && <p className="muted">Nothing is emailed yet. Use “Contact tenants” on the tenancy page.</p>}{err && <p className="error" role="alert">{err}</p>}
       <Button type="submit" disabled={busy}>{busy ? 'Saving…' : x ? 'Update tenant' : 'Add tenant'}</Button></form>
   );

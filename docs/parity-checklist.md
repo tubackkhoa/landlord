@@ -15,6 +15,8 @@ Compared page by page on 31 December 2026 (agent account, read-only). Emails wer
 - [x] Activity log
 - [x] Rent review: notice rules, bills, earlier increases, notice document
 - [x] Progress steps, reminders, move-in payment, deposit received, tenancy end date and move out
+- [x] First payment: one rent period or a shorter amount, with its date; a longer holding deposit deadline
+- [x] The offer notice is offered at the top while the tenants sign up; a tenant without references needs a current address
 - [-] Collecting money (open banking, cards), Goodlord Guarantor, comparable rents
 
 ## Tenant page
@@ -47,4 +49,10 @@ Compared page by page on 31 December 2026 (agent account, read-only). Emails wer
 
 ## Tenant and landlord portals
 - [x] Every page opened at computer and phone size with test accounts
-- [ ] Compare again with the reference: it gives each email address one role, so this needs a landlord and a tenant address of their own
+- [x] Compared page by page with a test landlord and a test tenant on the reference
+- [x] Landlord: tenancy details page with the agreement, offer notice and reference report; add a move out for a let-only home that is not an HMO
+- [x] Tenant application: details confirmed, documents by email agreed, documents opened before they are confirmed or signed, all questions about the home and its households, completed steps can be edited
+- [x] Tenant: move-in checklist (broadband, utilities, own details, moving day)
+- [x] Agent: sees people and households, with a hint when the home may be an HMO
+- [ ] The tenant's signing and paying pages on the reference: not seen, because that stage can cost money there. Ours are built and tested
+- [-] Partner offers for tenants (bills, removals, credit score, pet insurance): they need contracts with those companies

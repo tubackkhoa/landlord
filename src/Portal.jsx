@@ -82,6 +82,7 @@ export default function Portal() { return (
         <Route element={<RoleRoutes role="landlord" layout={LandlordLayout} />}>
           <Route path="/landlord-hub/home" element={<LL.LandlordHubHome />} />
           <Route path="/landlord-hub/landlord/:lid/property/:pid/:tab?" element={<LL.LandlordProperty />} />
+          <Route path="/landlord-hub/landlord/:lid/property/:pid/tenancy/:id" element={<LL.LandlordTenancy />} />
           <Route path="/landlord-hub/sign/:id" element={<LL.SignContract />} />
           <Route path="/landlord-hub/offer/:id" element={<LL.OfferNotice />} />
           <Route path="/landlord-hub/report/:id" element={<LL.ReferenceReport />} />

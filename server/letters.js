@@ -28,7 +28,7 @@ export function fieldsOf(t) {
     agency: c.name, agency_address: join(['line1', 'line2', 'line3', 'postcode'].map(k => c.address?.[k])), agency_phone: c.phone, agency_email: c.tenancyContactEmail || c.email,
     landlords: join(landlords.map(l => l.companyName || l.name)), landlord_address: join(['address1', 'address2', 'city', 'postcode'].map(k => notices?.[k])),
     tenants: join((d.tenants || []).map(x => x.contactDetails?.fullname)), occupiers: join(m.occupiers || []), property: placeOf(t), start_date: day(t.tenancy.startDate), end_date: day(t.tenancy.endDate),
-    rent: pounds(rent.amount), rent_frequency: FREQUENCY[rent.frequency].toLowerCase(), rent_day: m.rentDetails?.dayOfMonth || '', first_payment: terms.firstPayment > 0 ? pounds(terms.firstPayment) : '',
+    rent: pounds(rent.amount), rent_frequency: FREQUENCY[rent.frequency].toLowerCase(), rent_day: m.rentDetails?.dayOfMonth || '', first_payment: terms.firstPayment > 0 ? pounds(terms.firstPayment) : '', first_payment_date: day(terms.firstPaymentDate),
     deposit: dep.amount > 0 ? pounds(dep.amount) : '', deposit_scheme: dep.amount > 0 ? dep.provider || '' : '', deposit_holder: dep.amount > 0 ? (dep.holder || 'Agent').toLowerCase() : '', holding_deposit: m.holdingDepositTotalAmount?.amount > 0 ? pounds(m.holdingDepositTotalAmount.amount / 100) : '',
     bills: terms.billsManaged ? terms.billsNote || 'The landlord or agent pays the bills' : 'The tenant pays the bills for the property, including council tax', payment_reference: m.standingOrderReference || '',
     bank_details: bank?.accountNumber ? `${bank.accountName || ''}, account ${bank.accountNumber}, sort code ${bank.accountSortCode || ''}` : '',
