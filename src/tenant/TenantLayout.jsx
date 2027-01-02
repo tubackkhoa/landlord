@@ -1,8 +1,8 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { FaHome, FaIdCard, FaThList, FaCog } from 'react-icons/fa';
+import { FaCog, FaHome, FaIdCard, FaThList } from 'react-icons/fa';
 import { useSession } from '../auth/session';
-import { AgencyLogo, useDrawer, MenuButton, NavBackdrop } from '../components/ui';
 import { ContactLinks, SiteFooter } from '../components/SiteInfo';
+import { AgencyLogo, MenuButton, NavBackdrop, useDrawer } from '../components/ui';
 
 export default function TenantLayout({ children }) {
   const { session } = useSession();
@@ -23,7 +23,15 @@ export default function TenantLayout({ children }) {
       <aside className="sidebar" style={{ display: 'flex', flexDirection: 'column' }}>
         <nav style={{ marginTop: 0 }}>
           {NAV.map(([to, label, Icon, match]) => (
-            <NavLink key={label} to={to} className={({ isActive }) => 'nav-item' + (isActive || (match && pathname.includes(match)) ? ' active' : '')}><Icon /> {label}</NavLink>
+            <NavLink
+              key={label}
+              to={to}
+              className={({ isActive }) =>
+                'nav-item' + (isActive || (match && pathname.includes(match)) ? ' active' : '')
+              }
+            >
+              <Icon /> {label}
+            </NavLink>
           ))}
         </nav>
         <nav style={{ marginTop: 'auto' }}>
@@ -31,7 +39,10 @@ export default function TenantLayout({ children }) {
         </nav>
       </aside>
       <div className="main" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-        <header className="topbar" style={{ justifyContent: 'flex-end' }}><MenuButton drawer={drawer} /><AgencyLogo /></header>
+        <header className="topbar" style={{ justifyContent: 'flex-end' }}>
+          <MenuButton drawer={drawer} />
+          <AgencyLogo />
+        </header>
         <main style={{ flex: 1 }}>{children ?? <Outlet />}</main>
         <SiteFooter />
       </div>

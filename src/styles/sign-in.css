@@ -1,0 +1,38 @@
+/* ---------- social sign-in ---------- */
+.social-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-decoration: none;
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 24px 0 12px;
+  color: #667;
+}
+.auth-or::before,
+.auth-or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+.social-btn:hover {
+  background: #f7fafc;
+}
+.auth-card .social-note {
+  font-size: 15px;
+  margin-top: 16px;
+  text-align: center;
+}
+.auth-notice {
+  background: #dff5ec;
+  color: #146c4c;
+  border-radius: 8px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  font-size: 16px;
+  line-height: 1.5;
+}

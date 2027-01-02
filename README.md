@@ -34,13 +34,13 @@ To turn on a provider, copy `.env.example` to `.env` and fill in its id and secr
 4. **Final signing → Ready to execute:** when the landlords and all tenants have signed. A signed agreement can't be replaced; setting the status back clears the signatures.
 5. **Complete:** the agent executes the contract, which also adds the move in.
 
-An agent can still set any status by hand. Whether a property is occupied, a policy has expired or a tenancy is ending soon is worked out from the dates each time (`server/lifecycle.js`).
+An agent can still set any status by hand. Whether a property is occupied, a policy has expired or a tenancy is ending soon is worked out from the dates each time (`server/tenancies/lifecycle.js`).
 
 Applications have a public form (`#/apply/<token>`) that agents email or copy. Rent payments, references, utility moves and rent protection are records only: no money moves, and no supplier or insurer is contacted.
 
 ## Emails to tenants
 
-Creating a tenancy sends nothing. On its page the agent clicks **Contact tenants**, checks the details and the list of documents that tenants in England must get (`server/documents.js`), and sends the first email with those documents attached. The agency's own Tenancy Guide is added once, under Manage branch > Tenant documents; without it tenants get a link to the GOV.UK guide. Later emails tell each tenant their next step (`nextStep` in `server/lifecycle.js`): application, reference form, signing, first payment. The tenancy page shows the result for each tenant.
+Creating a tenancy sends nothing. On its page the agent clicks **Contact tenants**, checks the details and the list of documents that tenants in England must get (`server/tenancies/documents.js`), and sends the first email with those documents attached. The agency's own Tenancy Guide is added once, under Manage branch > Tenant documents; without it tenants get a link to the GOV.UK guide. Later emails tell each tenant their next step (`nextStep` in `server/tenancies/lifecycle.js`): application, reference form, signing, first payment. The tenancy page shows the result for each tenant.
 
  Emails are sent from a Gmail account through the Gmail API, because the server's host blocks SMTP. To set it up:
 
@@ -50,7 +50,7 @@ Creating a tenancy sends nothing. On its page the agent clicks **Contact tenants
 
 The connection is stored encrypted with a key made from `GOOGLE_CLIENT_SECRET`. Changing that secret, or the Gmail password, means connecting again.
 
-Other services (`server/connections.js`, for now Stripe) work the same way: an agency admin adds a test key and later a live key under Manage branch > Integrations and chooses which one is in use. The keys are encrypted with `CONNECTIONS_SECRET`, or `GOOGLE_CLIENT_SECRET` when that is not set. A test payment never changes a tenancy.
+Other services (`server/payments/connections.js`, for now Stripe) work the same way: an agency admin adds a test key and later a live key under Manage branch > Integrations and chooses which one is in use. The keys are encrypted with `CONNECTIONS_SECRET`, or `GOOGLE_CLIENT_SECRET` when that is not set. A test payment never changes a tenancy.
 
 ## Local sign-in
 
@@ -64,7 +64,7 @@ To test locally without a provider, `node tools/dev-session.mjs oliversuites ten
 
 ## How agencies are kept apart
 
-- `server/agencies.js` looks up the agency from the host name. Unknown or suspended ones stop there with a 404.
+- `server/platform/agencies.js` looks up the agency from the host name. Unknown or suspended ones stop there with a 404.
 - The request then runs inside `runAs(agency)`. `db` and `repo` use that agency's own SQLite file, and throw outside of `runAs`.
 - Sessions are stored in the agency's file, so a cookie from one agency is useless at another.
 - Files: `data/platform/platform.db` (list of agencies) and `data/platform/agencies/<id>.db`. Deleted agencies are moved to `data/platform/deleted/`.
@@ -85,52 +85,58 @@ npm test
 ## Project layout
 
 ```
+shared/                 Used by both sides: tenancy rules (tenancy.js), theme, application form options
 server/
-  index.js            Express app: picks the site, agent API, generic CRUD (/api/:resource), serves dist/
-  agencies.js         List of agencies: host name lookup, create, rename, suspend, delete
-  platform.js         Platform dashboard API (smartprop.ai only)
-  admin.js            Agency admin API (accounts)
-  branding.js         An agency's logo and theme (colours and layout: ../shared/theme.js)
-  lifecycle.js        What a tenancy, property or policy is today, and when a tenancy moves on by itself
-  tenancy-actions.js  Guarantor and deletion requests, rent reviews
-  apply.js            Public application form; rent.js: rent per month; products.js: rent protection products
-  audit.js            Activity log of an agency's accounts
-  accounts.js         Agent accounts; passwords.js hashes them and limits guesses
-  documents.js        Documents a tenant must get: the checklist, the agency's standard ones, email attachments
-  notify.js           Emails the agency when something waits for it
-  references.js       The tenant's reference form
-  logins.js           Tenants' and landlords' passwords, and the emailed links to choose one
-  oauth-relay.js      Passes Google/Facebook answers from the shared address to the right agency
-  auth.js             Sessions, matching people to records by email, requireRole guard, /api/auth/*
-  oauth.js            Social login providers and callback
-  access.js           Sign-in requests from people without a record (approve / decline)
-  crud.js             Create/update/delete rules, record links and property documents (agent API)
-  crud-tenancy.js     Builds the tenancy document from simple form fields
-  mail.js             Emails to tenants and their log
-  gmail.js            Connects a Gmail account and sends through it
-  db.js               SQLite document store (one table per resource + kv table)
-  seed.js             Loads data/seed.json (agent) and data/seed-<role>.json
-  routes/tenant.js    /api/tenant/*   (tenant only)
-  routes/landlord.js  /api/landlord/* (landlord only)
+  index.js              Starts the server; app.js picks the site and lists every API in order
+  seed.js               Loads data/seed.json (agent) and data/seed-<role>.json
+  core/                 No business rules: database (db, schema, search), fail() and tx() (http), checks for
+                        requests (validate), dates and money (format), passwords, encryption (secrets), audit log
+  platform/             Agencies and the platform dashboard (smartprop.ai only)
+  auth/                 Sessions, Google/Facebook, tenants' and landlords' passwords, agent accounts, agency admin
+  agency/               Company details, branding, dashboard numbers, record details, CSV exports, products
+  records/              Generic create/update/delete (/api/:resource): one file per resource in rules/,
+                        links between records, filters, uploaded files and documents
+  tenancies/            lifecycle.js (what a tenancy is today, and its next step), building one from the form, people,
+                        offers, rent, required documents, public application form, activity log, test services
+  references/           Reference form, referees, the agent's decision, report; standalone.js: outside a tenancy
+  letters/              Templates, PDF and the tenancy agreement
+  email/                gmail.js sends, messages.js has the texts, log.js keeps what was sent, notify.js tells the agency
+  payments/             Keys of outside services (connections), Stripe, move-in payments
+  ask/                  Ask SmartProp: the model, what it may look up, links in answers
+  routes/tenant/        /api/tenant/*   (tenant only)
+  routes/landlord/      /api/landlord/* (landlord only)
 src/
-  main.jsx            Picks the app for the address: Portal, admin/ or platform/
-  Portal.jsx          All portal routes, grouped per account type
-  admin/              Agency admin page
-  platform/           Platform dashboard
-  auth/               Session context, sign-in page, role guards
-  components/         Shared UI (Page, Card, Tabs, DataTable, Modal, ...) and the agent layout
-  pages/              Agent pages
-  tenant/             Tenant layout and pages
-  landlord/           Landlord layout and pages
-  lib/api.js          fetch helper, useApi hook, formatters
-  lib/tenancy.js      Deposit and name rules shared by the forms and the API
-deploy/               Caddy configuration of the server
-test/                 Tests of the real server, on throwaway data
-data/                 Seed data captured from the live site (platform/ is generated, not committed)
-tools/                Crawlers used to capture the data (see below)
+  main.jsx              Picks the app for the address: Portal, admin/ or platform/
+  Portal.jsx            All portal routes, grouped per account type
+  agent/                Agent pages, in folders per subject
+  tenant/  landlord/    Their layout and pages; common.jsx has what those pages share
+  public/               Forms without sign-in (application, referee)
+  admin/  platform/     Agency admin page and platform dashboard
+  auth/                 Session context, sign-in page, role guards
+  components/           Shared UI (ui.jsx: Page, Card, Tabs, DataTable, Modal, ...), useAct / useSave,
+                        crud/: add, edit and delete dialogs, one form per resource in specs/
+  lib/                  fetch helper, useApi hook, formatters, theme
+  styles/               CSS per subject; index.css sets the order
+deploy/                 Caddy configuration of the server
+test/                   Tests of the real server, on throwaway data
+data/                   Seed data captured from the live site (platform/ is generated, not committed)
+tools/                  Crawlers used to capture the data (see below)
 ```
 
-To add a page, create a component, add a `<Route>` inside the right `RoleRoutes` block in `src/Portal.jsx`, and add an endpoint behind that role's guard in `server/`.
+### Where to change what
+
+| To add | Do this |
+|---|---|
+| A page | A component in `src/<role>/`, and a `<Route>` in that role's `RoleRoutes` block in `src/Portal.jsx` |
+| An agent API | `export function xRoutes(app)` in the folder of its subject, called in `server/app.js` above `crudRoutes` |
+| A tenant or landlord API | A file in `server/routes/<role>/`, listed in its `index.js`. Look records up through `state.js` / `scope.js`, so nobody reaches someone else's |
+| A field on a record | Its form in `src/components/crud/specs/`, and its rule in `server/records/rules/` |
+| A resource | `RESOURCES` in `core/schema.js`, `SEARCH` in `core/search.js`, a file in `records/rules/` and a line in `records/index.js`; a form in `crud/specs/` |
+| A column in an existing table | `migrate()` in `server/core/schema.js` |
+| An outside service | A line in `PROVIDERS` in `server/payments/connections.js`, and its own file next to it |
+| An email | Its text in `server/email/messages.js`, sent with `sendAndKeep` |
+
+Before committing: `npm run format`, `npm run lint`, `npm test`.
 
 ## Production
 
@@ -145,7 +151,7 @@ The app (`/home/landlord`) runs as the systemd service `landlord` on internal po
 To update, push to `main`, then:
 
 ```bash
-npm test && npm run build
+npm run lint && npm test && npm run build
 rsync -az --delete -e "ssh -i ~/.ssh/viettel" dist/ root@139.59.246.72:/home/landlord/dist/
 ssh -i ~/.ssh/viettel root@139.59.246.72 \
   'cd /home/landlord && git pull && npm ci --omit=dev && systemctl restart landlord'

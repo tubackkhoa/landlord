@@ -1,0 +1,52 @@
+/* Buttons in a row, notes after saving, clauses and templates */
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.done {
+  border: 1px solid #5cb85c;
+  border-radius: 8px;
+  padding: 12px 16px;
+  background: #f3faf3;
+}
+.grid.below {
+  margin: 22px 0;
+}
+.clauses {
+  margin: 16px 0;
+}
+.clauses .muted {
+  margin: 4px 0 10px;
+}
+.clause {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.clause .input {
+  width: 100%;
+}
+.more-terms summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+}
+.template {
+  width: 100%;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.terms-list {
+  padding-left: 20px;
+}
+.terms-list li {
+  margin: 6px 0;
+  white-space: pre-wrap;
+}

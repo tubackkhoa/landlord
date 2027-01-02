@@ -2,8 +2,9 @@
 //   npm run seed        creates the agency "oliversuites" if needed (sign in: agent / agent-local), or resets its data
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, repo, RESOURCES, runAs } from './db.js';
-import { bySubdomain, createAgency } from './agencies.js';
+import { db, repo, runAs } from './core/db.js';
+import { RESOURCES } from './core/schema.js';
+import { bySubdomain, createAgency } from './platform/agencies.js';
 
 function seed() {
   const data = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../data/seed.json'), 'utf8'));
@@ -18,15 +19,26 @@ function seed() {
   // per-role captured data (seed-tenant.json, seed-landlord.json)
   for (const role of ['tenant', 'landlord']) {
     const f = path.resolve(import.meta.dirname, `../data/seed-${role}.json`);
-    if (fs.existsSync(f)) { repo.kvSet(role, JSON.parse(fs.readFileSync(f, 'utf8'))); }
+    if (fs.existsSync(f)) {
+      repo.kvSet(role, JSON.parse(fs.readFileSync(f, 'utf8')));
+    }
   }
   db.exec("DELETE FROM files; DELETE FROM kv WHERE key LIKE 'tenant_state%' OR key LIKE 'landlord_state%'"); // edits made in the app
   // the local admin signs in as the first captured agent
-  db.exec('DELETE FROM sessions'); db.prepare("UPDATE accounts SET login = 'agent', agent_id = ? WHERE is_admin = 1").run(data.agents[0].id);
+  db.exec('DELETE FROM sessions');
+  db.prepare("UPDATE accounts SET login = 'agent', agent_id = ? WHERE is_admin = 1").run(data.agents[0].id);
   db.exec('COMMIT');
   console.log('seeded', Object.fromEntries(RESOURCES.map(r => [r, repo.count(r)])));
 }
 
 const sub = 'oliversuites';
-const a = bySubdomain(sub) || await createAgency({ subdomain: sub, name: 'Oliver Suites Ltd', email: '', logo: '/logo.png', admin: { name: 'Local admin', email: 'agent', password: 'agent-local' } });
+const a =
+  bySubdomain(sub) ||
+  (await createAgency({
+    subdomain: sub,
+    name: 'Oliver Suites Ltd',
+    email: '',
+    logo: '/logo.png',
+    admin: { name: 'Local admin', email: 'agent', password: 'agent-local' },
+  }));
 runAs(a, '', seed);

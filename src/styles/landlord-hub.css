@@ -1,0 +1,153 @@
+/* ---------- landlord hub ---------- */
+.ll-title {
+  font-weight: 400;
+  font-size: 30px;
+  margin: 10px 0 24px;
+}
+.ll-grid {
+  display: grid;
+  grid-template-columns: 2.2fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.ll-grid.one {
+  grid-template-columns: 1fr;
+}
+.ll-grid .card-head h2 svg,
+.ll-overview .card-head h2 svg {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+.ll-box {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 16px 20px;
+  margin-top: 12px;
+  background: #fff;
+}
+.ll-action {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.ll-action > div {
+  flex: 1;
+}
+.ll-due {
+  white-space: nowrap;
+  color: #555;
+}
+.ll-portfolio-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 28px 0 12px;
+}
+.ll-portfolio-head h2 {
+  margin: 0 auto 0 0;
+  font-size: 22px;
+}
+.ll-portfolio-head .input {
+  width: 280px;
+}
+.ll-company {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.ll-company img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.ll-overview a {
+  color: #1b4f72;
+}
+.ll-overview {
+  display: grid;
+  grid-template-columns: 1fr 2.3fr;
+  gap: 24px;
+  align-items: start;
+  margin-top: 20px;
+}
+.ll-overview h4 {
+  margin: 16px 0 8px;
+}
+.ll-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.ll-mgmt {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f4f4f4;
+}
+.ll-mgmt img {
+  height: 30px;
+}
+.ll-protect {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.ll-docs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.ll-more {
+  font-weight: 700;
+  color: #1b2b3a;
+}
+.ll-details {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 24px;
+  margin-top: 12px;
+}
+.ll-details h4 {
+  margin: 0 0 6px;
+}
+label.check,
+.form label.check,
+.form-grid label.check {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  align-items: center;
+  font-weight: 400;
+}
+label.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.form-grid .wide {
+  grid-column: 1 / -1;
+}
+.doc-row > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.doc-row > .badge {
+  flex: none;
+  width: auto;
+  min-width: 0;
+  font-size: 13px;
+}
+.add-file {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.add-file .input {
+  width: auto;
+}
